@@ -11,69 +11,121 @@ function isKnownToolId(toolId: string): toolId is ToolId {
 export function DashboardPage() {
   const [tools, setTools] = useState<ToolDescriptor[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    getTools()
-      .then((response) => active && setTools(response.tools))
-      .catch(() => active && setLoadFailed(true));
-    return () => {
-      active = false;
-    };
-  }, []);
+    const controller = new AbortController();
+    setLoadFailed(false);
+    getTools(controller.signal)
+      .then((response) => setTools(response.tools))
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) setLoadFailed(true);
+      });
+    return () => controller.abort();
+  }, [reload]);
 
   return (
     <section className="space-y-8">
-      <div className="space-y-2">
-        <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">
-          Productivity toolbox
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          Make everyday tasks simpler
+      <div className="max-w-3xl">
+        <p className="eyebrow">Your local workspace</p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+          Everyday tasks, made simpler.
         </h1>
-        <p className="max-w-2xl text-slate-600">
-          Choose a tool from your local OC Work Done dashboard.
+        <p className="mt-3 max-w-2xl text-base leading-7 text-slate-400">
+          A focused set of practical tools that run on your device. Start with the passport photo
+          workspace.
         </p>
       </div>
 
       {loadFailed && (
-        <p
-          role="alert"
-          className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"
-        >
-          Tool information could not be loaded. Check that the local backend is running.
+        <div role="alert" className="panel flex flex-wrap items-center justify-between gap-4 p-4">
+          <div>
+            <p className="font-semibold text-amber-200">Tool information could not be loaded.</p>
+            <p className="mt-1 text-sm text-slate-400">
+              Check the local backend connection and retry.
+            </p>
+          </div>
+          <button
+            className="btn-secondary"
+            onClick={() => setReload((value) => value + 1)}
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {tools === null && !loadFailed && (
+        <p aria-live="polite" className="panel animate-pulse p-5 text-sm text-slate-400">
+          Loading your tools…
         </p>
       )}
-      {tools === null && !loadFailed && <p className="text-slate-600">Loading tools…</p>}
       {tools !== null && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {tools.map((tool) => {
             const ui = isKnownToolId(tool.id) ? toolUiRegistry[tool.id] : undefined;
             const route = ui?.route ?? tool.route;
-            const isAvailable = tool.availability === 'AVAILABLE' && ui !== undefined;
+            const available = tool.availability === 'AVAILABLE';
+            const canOpen = Boolean(ui && tool.availability !== 'UNAVAILABLE');
             return (
-              <article
-                key={tool.id}
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-              >
-                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-700">
-                  {tool.category} ·{' '}
-                  {tool.availability === 'COMING_SOON' ? 'Coming soon' : tool.availability}
+              <article key={tool.id} className="panel flex min-h-[280px] flex-col p-5 sm:p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <span
+                    className="grid size-12 place-items-center rounded-xl border border-blue-400/25 bg-blue-500/10 text-xl text-blue-200"
+                    aria-hidden="true"
+                  >
+                    ▣
+                  </span>
+                  <span
+                    className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${available ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'}`}
+                  >
+                    {tool.availability === 'COMING_SOON'
+                      ? 'Coming soon'
+                      : tool.availability === 'AVAILABLE'
+                        ? 'Available'
+                        : 'Unavailable'}
+                  </span>
+                </div>
+                <p className="mt-5 text-xs font-semibold uppercase tracking-wider text-blue-200">
+                  {tool.category}
                 </p>
-                <h2 className="mt-3 text-lg font-semibold">{tool.displayName}</h2>
-                <p className="mt-2 min-h-12 text-sm leading-6 text-slate-600">{tool.description}</p>
-                {isAvailable ? (
-                  <Link className="mt-5 inline-block font-semibold text-indigo-700" to={route}>
-                    Open tool <span aria-hidden="true">→</span>
-                  </Link>
-                ) : (
-                  <p className="mt-5 text-sm text-slate-500">This tool is not available yet.</p>
-                )}
+                <h2 className="mt-2 text-xl font-bold text-white">{tool.displayName}</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-400">{tool.description}</p>
+                <div className="mt-auto pt-6">
+                  {canOpen ? (
+                    <Link className="btn-primary w-full sm:w-auto" to={route}>
+                      Open workspace <span aria-hidden="true">→</span>
+                    </Link>
+                  ) : (
+                    <p className="text-sm text-slate-500">
+                      {ui
+                        ? 'This tool is unavailable.'
+                        : 'No workspace is registered for this tool.'}
+                    </p>
+                  )}
+                  {tool.availability === 'COMING_SOON' && ui && (
+                    <p className="mt-3 text-xs leading-5 text-slate-500">
+                      Manual crop and A4 layout are ready. Automatic face detection is not available
+                      yet.
+                    </p>
+                  )}
+                </div>
               </article>
             );
           })}
         </div>
       )}
+
+      <section className="panel-soft flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="font-semibold text-slate-100">Private by default</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            Photos are processed by the local Java backend and are not saved by the application.
+          </p>
+        </div>
+        <span className="w-fit rounded-full border border-slate-600 px-3 py-1 text-xs font-medium text-slate-300">
+          Local processing
+        </span>
+      </section>
     </section>
   );
 }

@@ -13,7 +13,7 @@
 
 ## Frontend
 
-The existing shell checks remain lint, TypeScript, formatting, and production build. Crop UI tests are deferred until that UI is approved and implemented.
+The frontend's Node test suite covers fixed-ratio crop geometry, portrait/landscape/full-body source bounds, mapping displayed deltas back to oriented source pixels, image type/size checks, and A4 capacity under default and changed settings. Static verification runs ESLint, strict TypeScript, Prettier, and the Vite production build. Browser interaction/responsiveness and end-to-end upload-to-preview automation are not covered without a browser automation environment and approved photo fixtures.
 
 ## Commands
 
@@ -21,6 +21,16 @@ From `backend/` on Windows with Java 21:
 
 ```powershell
 .\mvnw.cmd --batch-mode clean verify
+```
+
+From `frontend/` with Node 24 or 26:
+
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run format:check
+npm.cmd run build
 ```
 
 Standalone crop output can be generated without the frontend using `scripts/run-crop-demo.ps1`; see [Image Processing](IMAGE_PROCESSING.md#local-manual-crop-demo). Use synthetic or explicitly approved non-sensitive photos only.

@@ -2,52 +2,51 @@
 
 ## Product purpose
 
-OC Work Done is a local-first productivity toolbox. Passport Photo Maker is its first planned tool; all photo processing is intended to stay on the user's computer.
+OC Work Done is a local-first toolbox for everyday tasks. Passport Photo Maker is the first tool. Uploaded photos are sent only to the user's loopback Java backend for bounded processing; application code does not retain them.
 
 ## Current implementation status
 
-Phases 1–5 provide the architecture/docs, Spring/React foundation, bounded crop engine, A4 layout/rendering engine, and versioned local REST APIs. Endpoints expose presets, face detection, automatic/manual crop, and A4 layout. There is no photo UI; the tool remains `COMING_SOON`. A concrete face detector is missing, so detection/AUTO crop return `MODEL_UNAVAILABLE`. Background removal and printing are absent.
+Phases 1–6 deliver architecture and documentation, Spring Boot/React foundations, Java crop and A4 engines, versioned REST APIs, and a responsive dashboard/photo workspace. The workspace supports JPEG/PNG input, manual 35 × 45 mm crop, crop preview, A4 layout preview, and PNG download. The Passport Photo Maker registry status remains `COMING_SOON` because automatic detection and background processing are unavailable; the workspace exposes only the implemented manual workflow. Printing is absent.
 
-## Important decisions and limits
+## Important architectural decisions
 
-- Java 21 / Spring Boot modular monolith under `com.ocworkdone`; React remains presentation-only.
-- HTTP controllers are adapters over `PassportPhotoApiService`, crop services, and layout engine; no image algorithms live in controllers.
-- Photo requests are multipart and bounded; successful crop/sheet outputs are binary JPEG/PNG, not Base64.
-- Local APIs bind to `127.0.0.1`, check Host/Origin/Fetch Metadata, and use exact-origin CORS. A per-session request capability remains an open security design item.
-- Multipart is 20 MiB/file and 25 MiB/request; decoded source and generated raster sizes are capped. No photo database or permanent file storage exists.
-- Automatic detection has no default implementation. YuNet was evaluated but no native dependency/model was shipped.
+- Java 21/Spring Boot modular monolith under `com.ocworkdone`; React and strict TypeScript handle presentation and interaction.
+- Feature-specific UI components map through the typed registry. Backend `/api/tools` remains authoritative for availability.
+- Controllers adapt DTOs and delegate through application services; crop geometry and A4 calculation remain Java processing modules.
+- Browser crop coordinates use oriented source-image pixels, origin at top-left, right/bottom exclusive. This matches backend EXIF-normalized coordinates.
+- API requests are local, bounded, and request-scoped. No cloud processing, photo database, print API, or persistent photo storage exists.
+- Detection and automatic crop return `MODEL_UNAVAILABLE` until a local face detector/model is installed and configured.
 
 ## Repository navigation
 
-- `backend/src/main/java/com/ocworkdone/passport/api/`: versioned REST controller and DTOs.
-- `backend/src/main/java/com/ocworkdone/passport/application/PassportPhotoApiService.java`: HTTP use-case orchestration and DTO mapping.
-- `backend/src/main/java/com/ocworkdone/passport/image/`: bounded JPEG/PNG loading and EXIF orientation.
-- `backend/src/main/java/com/ocworkdone/passport/domain/` and `face/`: crop geometry and detector boundary.
-- `backend/src/main/java/com/ocworkdone/passport/layout/`: A4 calculator and renderer.
-- `backend/src/main/java/com/ocworkdone/config/LocalApiSecurityFilter.java`: loopback host/origin request checks.
-- `backend/src/test/java/com/ocworkdone/passport/api/`: MockMvc photo API tests.
-- `docs/API_CONTRACTS.md`: exact multipart, JSON, response, error, and test contracts.
-- `docs/PRIVACY_AND_SECURITY.md`: data lifecycle and local threat model.
-- `docs/TEST_REPORT.md`: executed checks by phase.
+- `frontend/src/app/`: app shell and React Router routes.
+- `frontend/src/api/`: typed centralized API client and DTO contracts.
+- `frontend/src/features/dashboard/`: backend-driven tool cards and typed UI registry.
+- `frontend/src/features/passport-photo/`: upload workflow, crop editor, geometry helpers, and focused Node tests.
+- `backend/src/main/java/com/ocworkdone/passport/api/`: versioned multipart endpoints and DTOs.
+- `backend/src/main/java/com/ocworkdone/passport/application/`: orchestration and processing services.
+- `docs/API_CONTRACTS.md`: exact REST request and response contract.
+- `frontend/README.md`: frontend behavior, API integration, tests, and current capability limits.
+- `docs/TEST_REPORT.md`: executed verification by phase.
 
 ## Build and test
 
-Use Java 21. Standard Windows command from `backend/` is `.\mvnw.cmd --batch-mode clean verify`. The wrapper bootstrap fails in this environment before launching Maven; direct Maven 3.9.12 with explicit Java 21 is used as a workaround. Full `clean verify` passed (44 tests). Restricted system-temp cleanup required demo tests to write under ignored `backend/target/test-output`. API request examples and allowed-origin testing steps are in API_CONTRACTS.md.
+Use Node.js 24 or 26 and Java 21. From `frontend/`, run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run format:check`, and `npm.cmd run build`. Start Spring Boot from `backend/` with `.\mvnw.cmd spring-boot:run` and run `npm.cmd run smoke:api` to verify local health/tools CORS. Photo endpoint examples are in `docs/API_CONTRACTS.md`.
 
-## Known issues and next task
+In this Windows environment, Maven Wrapper bootstrap failed before Maven launch. Installed Maven 3.9.12 with Java 21 was used for backend verification. Frontend/browser results are recorded in `TEST_REPORT.md`.
 
-- No face-detector adapter/model; detection works only with a configured implementation.
-- No user-facing upload/crop/layout workflow.
-- Host/Origin and CORS protections are not full authentication; per-session request capability remains undecided.
-- Embedded-container request-limit and temp-cleanup tests are not included; current integration tests use MockMvc.
-- No visual portrait quality or jurisdiction-specific compliance review.
+## Known issues
 
-Next, select and verify a local detector/model and test security/size limits through a real embedded server. Then scope the frontend upload flow separately. Do not add background removal or printing without a separate approved phase.
+- No production face detector/model, so face detection and automatic crop are unavailable.
+- Only the 35 × 45 mm, 300 DPI preset is currently exposed.
+- No background replacement, printing, authentication, server-side cancellation, or full browser/device E2E suite.
+- MockMvc verifies backend APIs; frontend unit tests verify crop/capacity/coordinate helpers. Approved real-person portrait fixtures were not available.
+- Frontend `AbortController` cancels the browser request; synchronous backend work may continue until its current request finishes.
 
 ## Completed phases
 
-- Phase 1 — Architecture and Documentation.
-- Phase 2 — Full-Stack Foundation.
-- Phase 3 — Crop Engine Foundation.
-- Phase 4 — A4 Photo Layout Engine.
-- Phase 5 — REST API Integration.
+Phases 1–6: architecture/documentation; full-stack foundation; crop engine; A4 layout engine; REST integration; dashboard and Passport Photo frontend.
+
+## Current phase and next recommended task
+
+Phase 6 frontend integration is complete after verification. Next, evaluate and integrate a reviewed local face detector/model and add browser-level tests using approved non-sensitive fixtures. Keep background processing and printing in separately scoped phases.

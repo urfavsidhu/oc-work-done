@@ -22,11 +22,15 @@ export function BackendConnectionStatus() {
     disconnected: 'Backend offline',
   }[state];
 
+  const color =
+    state === 'connected'
+      ? 'text-emerald-300'
+      : state === 'disconnected'
+        ? 'text-amber-300'
+        : 'text-slate-400';
   return (
-    <p
-      aria-live="polite"
-      className={`text-xs ${state === 'connected' ? 'text-emerald-700' : 'text-slate-500'}`}
-    >
+    <p aria-live="polite" className={`flex items-center gap-2 text-xs ${color}`}>
+      <span aria-hidden="true" className="status-dot" />
       {label}
     </p>
   );

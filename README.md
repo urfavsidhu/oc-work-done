@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, crop engine, deterministic A4 layout renderer, and versioned local processing APIs. The Passport Photo Maker remains **coming soon** in the UI: no crop/sheet UI or concrete face detector/background removal is available.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, manual passport-photo crop workspace, deterministic A4 layout renderer, and versioned local processing APIs. Automatic face detection and background removal are not available until their local engines are implemented.
 
 ## Stack
 
@@ -58,13 +58,17 @@ npm.cmd run build
 npm.cmd run smoke:api
 ```
 
-`smoke:api` requires the backend to be running and verifies health, Passport Photo metadata, and the configured development CORS origin.
+`smoke:api` requires the backend to be running and verifies health, Passport Photo metadata, and the configured development CORS origin. `npm.cmd test` runs focused frontend crop geometry, coordinate, image-validation, and A4-capacity tests.
 
 ## Crop engine development demo
 
 The backend includes a manual crop demonstration that validates source-pixel coordinates and writes a 413 × 531 JPEG. See [Image Processing](docs/IMAGE_PROCESSING.md#local-manual-crop-demo) for the command and YuNet evaluation status. No photo is uploaded or stored by the application.
 
 Generate full-resolution and preview A4 sheets with synthetic illustrated portraits using `.\scripts\run-a4-preview.ps1`. Layout defaults and formulas are documented in [Image Processing](docs/IMAGE_PROCESSING.md#a4-sheet-layout-and-rendering).
+
+## Passport Photo workflow
+
+The workspace accepts JPEG/PNG images, lets the user review and adjust a fixed-ratio manual crop, previews the backend-rendered photo, and requests an A4 PNG layout. The tool registry still reports `COMING_SOON` because face detection is not available. See [Frontend documentation](frontend/README.md) for current behavior and limits.
 
 ## Scope and privacy
 

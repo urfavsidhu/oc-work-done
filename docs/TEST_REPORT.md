@@ -55,7 +55,7 @@ No crop engine or image-processing service was built or tested in Phase 2.
 - **Standalone image output demo:** Passed with a generated synthetic PNG (not a person/photo); it wrote a temporary JPEG and re-read it as exactly 413 Ã— 531 pixels. No user photograph was generated or reviewed.
 - **Frontend checks:** Not rerun; no frontend source changed.
 - **Warnings:** Existing Mockito dynamic-agent warning remains during Spring API tests.
-## Phase 5 — REST API Integration
+## Phase 5 ï¿½ REST API Integration
 
 - **Backend clean verification:** `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` passed on Java 21.0.12.1 / Maven 3.9.12: 44 tests, 0 failures, 0 errors, 0 skipped; packaged the Spring Boot JAR.
 - **API tests:** 11 integration tests across detector-unavailable fallback and MockMvc endpoint coverage. Tests exercised presets, valid JPEG/PNG input, invalid/corrupt/unsupported input, manual crop, automatic crop through a deterministic mock, no/low/multiple face states and selection, layout PNG generation, overflow, validation, error payloads, Origin/Host/Fetch Metadata restrictions, and upload limits.
@@ -64,3 +64,13 @@ No crop engine or image-processing service was built or tested in Phase 2.
 - **Environment:** `mvnw.cmd` bootstrap failed before Maven launch with the existing PowerShell null-array error. Installed Maven 3.9.12 was used. System-temp cleanup failed under workspace restrictions, so two demo tests now write synthetic artifacts under ignored `backend/target/test-output`. Dependency-cache/build access required the managed elevated runner.
 - **Frontend:** Not changed or rerun; no photo UI was part of Phase 5.
 - **Visual quality:** Not evaluated with portraits; no approved sample photos were available.
+## Phase 6 - Dashboard and Passport Photo Frontend
+
+- **Node/npm:** Node.js 24.16.0 and npm 11.13.0.
+- **Frontend tests:** `npm.cmd test` passed: 8 tests, 0 failures. Coverage includes portrait, landscape and long-source crop geometry, 7:9 aspect, source-pixel coordinate mapping for different source/display dimensions, JPEG/PNG size/type checks, decoded side/pixel limits, default A4 capacity (25), changed row width, and invalid layout settings.
+- **Static checks/build:** `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run format:check`, and `npm.cmd run build` passed.
+- **Frontend API smoke:** `npm.cmd run smoke:api` passed against a local Spring Boot process on port 18082; health, authoritative tool metadata, and allowed-origin CORS were received.
+- **Live synthetic API workflow:** Submitted a generated non-sensitive portrait through multipart manual crop and then five repeated crop images to layout. Crop returned `200 image/jpeg`; layout returned `200 image/png` with a 2480 by 3508 pixel sheet. Detection returned the expected `503 MODEL_UNAVAILABLE` response. The generated sheet was verified by PNG signature; no person photograph was used.
+- **Workflow behavior:** The UI uses the backend preset registry and tools availability, manual crop endpoints and layout endpoint. Automatic detection displays the backend's unavailable status and never fabricates a result. Requests can be aborted client-side; stale results are ignored and object URLs are revoked on replacement/reset.
+- **Limitations:** No browser automation package or browser viewport suite was available. The complete visual pointer/file-picker journey was not run in a browser. Focused Node tests validate shared workflow math; backend MockMvc coverage from Phase 5 validates crop/layout/failure responses. No portrait visual quality or jurisdiction compliance is claimed.
+- **Dependency setup:** An attempt to install a DOM test framework stalled on npm registry access and was stopped. Tests use Node's built-in test runner, so no new test dependency or lockfile entry was added.

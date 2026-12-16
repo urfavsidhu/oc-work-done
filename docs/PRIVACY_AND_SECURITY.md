@@ -16,7 +16,7 @@ These controls reduce browser-based cross-origin risk but do not provide authent
 - Spring may use a temporary file above its 1 MiB memory threshold; the multipart resolver owns and removes request temp files after handling. Application code does not copy uploads into persistent locations.
 - Decoded images are limited to 8000 × 8000 and 40 million pixels. JPEG/PNG format is identified from content.
 - Layout accepts at most 25 photos, caps decoded tile pixels cumulatively, sheet raster size at 20 million pixels, and encoded PNG response size at 32 MiB.
-- Processing is synchronous. Image/raster references are flushed/released after response generation; cancellation is not implemented.
+- Processing is synchronous. Image/raster references are flushed/released after response generation. The frontend can abort fetch requests, but this does not guarantee cancellation of backend work already in progress.
 - Generated crops and sheets are binary responses with `Cache-Control: no-store`; the server does not retain outputs.
 
 ## Errors and logging

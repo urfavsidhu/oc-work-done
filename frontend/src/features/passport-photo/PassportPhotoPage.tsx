@@ -1,17 +1,994 @@
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
+import { ApiClientError, createLayout, cropPhoto, detectFaces, getPresets } from '../../api/client';
+import type {
+  FaceDetectionResponse,
+  LayoutRequest,
+  ManualCrop,
+  PhotoPreset,
+} from '../../api/types';
+import { CropEditor } from './CropEditor';
+import {
+  areImageDimensionsSupported,
+  getSheetCapacity,
+  hasValidLayoutSettings,
+  initialCrop,
+  isSupportedImage,
+} from './workflow';
+
+const DEFAULT_PRESET: PhotoPreset = {
+  id: '35x45mm',
+  displayName: '35 × 45 mm',
+  widthMillimeters: 35,
+  heightMillimeters: 45,
+  dpi: 300,
+  outputWidthPixels: 413,
+  outputHeightPixels: 531,
+  aspectRatio: 7 / 9,
+};
+
+const DEFAULT_LAYOUT: LayoutRequest = {
+  paperWidthMm: 210,
+  paperHeightMm: 297,
+  photoWidthMm: 35,
+  photoHeightMm: 45,
+  dpi: 300,
+  photosPerRow: 5,
+  horizontalSpacingMm: 3,
+  verticalSpacingMm: 3,
+  topMarginMm: 10,
+  minimumBottomMarginMm: 10,
+  minimumSideMarginMm: 5,
+};
+
+const WARNING_LABELS: Record<string, string> = {
+  MODEL_UNAVAILABLE:
+    'Automatic face detection is not available yet. You can continue with a manual crop.',
+  NO_FACE_DETECTED: 'No face was detected. Adjust the crop manually to continue.',
+  MULTIPLE_FACES: 'Several faces were found. Select the intended face before continuing.',
+  MULTIPLE_FACES_REQUIRE_SELECTION: 'Select the face to frame, or continue with a manual crop.',
+  LOW_DETECTION_CONFIDENCE: 'Face detection is uncertain. Review and adjust the crop manually.',
+  FACE_TOO_SMALL:
+    'The face is too small for a reliable automatic crop. Use a closer, higher-resolution image.',
+  INSUFFICIENT_SOURCE_RESOLUTION: 'This image is too small for the selected 300 DPI photo preset.',
+  FACE_NEAR_IMAGE_BOUNDARY: 'The face is too close to the image edge for the requested framing.',
+  INVALID_CROP_REGION: 'The crop is outside the image or does not match the photo ratio.',
+  ASPECT_RATIO_MISMATCH: 'The crop must keep the selected photo aspect ratio.',
+  PHOTO_CAPACITY_EXCEEDED:
+    'That number of photos does not fit on this sheet with the selected spacing.',
+  LAYOUT_OUTPUT_TOO_LARGE: 'The requested sheet is too large to render safely.',
+  LAYOUT_INPUT_PIXELS_EXCEEDED: 'The combined photo data exceeds the local processing limit.',
+  REQUEST_TOO_LARGE: 'The upload exceeds the local request limit.',
+  IMAGE_TOO_LARGE: 'The image is larger than the supported file limit.',
+  IMAGE_DIMENSIONS_EXCEEDED: 'The image dimensions exceed the supported limit.',
+  UNSUPPORTED_IMAGE_FORMAT: 'Choose a JPEG or PNG image.',
+  CORRUPTED_IMAGE: 'This image could not be read. Try another JPEG or PNG file.',
+};
+
+type Step = 1 | 2 | 3;
+
+function readOrientedSize(file: File): Promise<{ width: number; height: number }> {
+  return createImageBitmap(file, { imageOrientation: 'from-image' }).then((bitmap) => {
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  });
+}
+
+function warningText(code: string): string {
+  return WARNING_LABELS[code] ?? code.replaceAll('_', ' ').toLowerCase();
+}
+
+function apiMessage(error: unknown): string {
+  if (!(error instanceof ApiClientError)) return 'The image could not be processed. Try again.';
+  if (error.code && WARNING_LABELS[error.code]) return WARNING_LABELS[error.code];
+  if (error.status === 403)
+    return 'The local API rejected this page origin. Check the configured development origin.';
+  if (error.status === 413) return 'The upload is larger than the local API allows.';
+  if (error.status === 422)
+    return 'The request cannot fit the selected layout. Review the settings below.';
+  return error.message;
+}
+
+function errorDetections(error: unknown): FaceDetectionResponse | null {
+  if (!(error instanceof ApiClientError) || !error.details || !('detections' in error.details))
+    return null;
+  return {
+    status: 'MULTIPLE_FACES',
+    sourceWidth: 0,
+    sourceHeight: 0,
+    detections: error.details.detections,
+    warnings: error.details.warnings,
+  };
+}
+
+function clearController(controller: MutableRefObject<AbortController | null>): AbortController {
+  controller.current?.abort();
+  const next = new AbortController();
+  controller.current = next;
+  return next;
+}
 
 export function PassportPhotoPage() {
+  const [preset, setPreset] = useState(DEFAULT_PRESET);
+  const [presets, setPresets] = useState<PhotoPreset[]>([DEFAULT_PRESET]);
+  const [presetError, setPresetError] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [sourceWidth, setSourceWidth] = useState(0);
+  const [sourceHeight, setSourceHeight] = useState(0);
+  const [crop, setCrop] = useState<ManualCrop | null>(null);
+  const [detection, setDetection] = useState<FaceDetectionResponse | null>(null);
+  const [selectedFace, setSelectedFace] = useState<number | null>(null);
+  const [croppedBlob, setCroppedBlob] = useState<Blob | null>(null);
+  const [cropUrl, setCropUrl] = useState('');
+  const [sheetUrl, setSheetUrl] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [processingError, setProcessingError] = useState('');
+  const [busy, setBusy] = useState<'file' | 'detect' | 'crop' | 'layout' | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [step, setStep] = useState<Step>(1);
+  const [layout, setLayout] = useState(DEFAULT_LAYOUT);
+  const [quantity, setQuantity] = useState(5);
+  const [layoutWarning, setLayoutWarning] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const detectController = useRef<AbortController | null>(null);
+  const cropController = useRef<AbortController | null>(null);
+  const layoutController = useRef<AbortController | null>(null);
+  const requestVersion = useRef(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getPresets(controller.signal)
+      .then((presets) => {
+        setPresets(presets);
+        const defaultPreset = presets.find((item) => item.id === DEFAULT_PRESET.id);
+        if (defaultPreset) setPreset(defaultPreset);
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          setPresetError(
+            'The backend preset list could not be loaded. The documented 35 × 45 mm default is shown.',
+          );
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    },
+    [sourceUrl],
+  );
+  useEffect(
+    () => () => {
+      if (cropUrl) URL.revokeObjectURL(cropUrl);
+    },
+    [cropUrl],
+  );
+  useEffect(
+    () => () => {
+      if (sheetUrl) URL.revokeObjectURL(sheetUrl);
+    },
+    [sheetUrl],
+  );
+  useEffect(
+    () => () => {
+      requestVersion.current += 1;
+      detectController.current?.abort();
+      cropController.current?.abort();
+      layoutController.current?.abort();
+    },
+    [],
+  );
+
+  const aspectRatio = preset.widthMillimeters / preset.heightMillimeters;
+  const layoutRequest = useMemo(
+    () => ({
+      ...layout,
+      photoWidthMm: preset.widthMillimeters,
+      photoHeightMm: preset.heightMillimeters,
+      dpi: preset.dpi,
+    }),
+    [layout, preset],
+  );
+  const capacity = useMemo(() => getSheetCapacity(layoutRequest), [layoutRequest]);
+  const layoutValuesValid = hasValidLayoutSettings(layoutRequest);
+  const quantityExceedsCapacity =
+    layoutValuesValid &&
+    (quantity > 25 || quantity > capacity.total || layout.photosPerRow > capacity.columns);
+  const previewPhotoCount =
+    Number.isInteger(quantity) && quantity > 0
+      ? Math.min(quantity, Number.isFinite(capacity.total) ? capacity.total : 25)
+      : 0;
+  const previewColumns =
+    Number.isInteger(layout.photosPerRow) && layout.photosPerRow > 0 ? layout.photosPerRow : 5;
+  const previewRows = Array.from(
+    { length: Math.ceil(previewPhotoCount / previewColumns) },
+    (_, row) =>
+      Array.from(
+        { length: Math.min(previewColumns, previewPhotoCount - row * previewColumns) },
+        (_item, column) => row * previewColumns + column,
+      ),
+  );
+
+  function invalidateDerivedState() {
+    requestVersion.current += 1;
+    detectController.current?.abort();
+    cropController.current?.abort();
+    layoutController.current?.abort();
+    setBusy(null);
+    setDetection(null);
+    setSelectedFace(null);
+    setCroppedBlob(null);
+    setCropUrl('');
+    setSheetUrl('');
+    setProcessingError('');
+    setLayoutWarning('');
+    setStep(1);
+  }
+
+  async function acceptFile(nextFile: File | undefined) {
+    if (!nextFile) return;
+    invalidateDerivedState();
+    const version = requestVersion.current;
+    setBusy('file');
+    setFileError('');
+    if (!isSupportedImage(nextFile)) {
+      if (nextFile.size > 20 * 1024 * 1024) {
+        setFileError('The image must be 20 MiB or smaller.');
+        setBusy(null);
+        return;
+      }
+      setFileError('Choose a JPEG or PNG image.');
+      setBusy(null);
+      return;
+    }
+    try {
+      const dimensions = await readOrientedSize(nextFile);
+      if (version !== requestVersion.current) return;
+      if (!areImageDimensionsSupported(dimensions.width, dimensions.height)) {
+        setFileError(
+          'The oriented image dimensions exceed the supported 8000-pixel side or 40-megapixel limit.',
+        );
+        setBusy(null);
+        return;
+      }
+      const url = URL.createObjectURL(nextFile);
+      setFile(nextFile);
+      setSourceUrl(url);
+      setSourceWidth(dimensions.width);
+      setSourceHeight(dimensions.height);
+      setCrop(initialCrop(dimensions.width, dimensions.height, aspectRatio));
+      setStep(2);
+      setBusy(null);
+    } catch {
+      if (version !== requestVersion.current) return;
+      setFileError('This image could not be decoded. Try another JPEG or PNG.');
+      setBusy(null);
+    }
+  }
+
+  function clearImage() {
+    invalidateDerivedState();
+    setFile(null);
+    setSourceUrl('');
+    setSourceWidth(0);
+    setSourceHeight(0);
+    setCrop(null);
+    setFileError('');
+    if (inputRef.current) inputRef.current.value = '';
+  }
+
+  function chooseReplacement() {
+    if (inputRef.current) inputRef.current.value = '';
+    inputRef.current?.click();
+  }
+
+  async function runDetection() {
+    if (!file) return;
+    const current = clearController(detectController);
+    const version = requestVersion.current;
+    setBusy('detect');
+    setProcessingError('');
+    setDetection(null);
+    setSelectedFace(null);
+    setCroppedBlob(null);
+    setCropUrl('');
+    setSheetUrl('');
+    try {
+      const result = await detectFaces(file, current.signal);
+      if (version !== requestVersion.current) return;
+      setDetection(result);
+      if (result.detections.length === 1) setSelectedFace(0);
+      setStep(2);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setProcessingError(apiMessage(error));
+      setDetection(errorDetections(error));
+    } finally {
+      if (version === requestVersion.current) setBusy(null);
+    }
+  }
+
+  async function renderCrop(mode: 'AUTO' | 'MANUAL') {
+    if (!file || !crop) return;
+    const current = clearController(cropController);
+    const version = requestVersion.current;
+    setBusy('crop');
+    setProcessingError('');
+    setCroppedBlob(null);
+    setCropUrl('');
+    setSheetUrl('');
+    const manualCrop = {
+      x: Math.round(crop.x),
+      y: Math.round(crop.y),
+      width: Math.round(crop.width),
+      height: Math.round(crop.height),
+    };
+    try {
+      const result = await cropPhoto(
+        file,
+        {
+          mode,
+          presetId: preset.id,
+          ...(mode === 'MANUAL' ? { manualCrop } : {}),
+          ...(mode === 'AUTO' && selectedFace !== null ? { selectedFaceIndex: selectedFace } : {}),
+        },
+        current.signal,
+      );
+      if (version !== requestVersion.current) return;
+      const url = URL.createObjectURL(result);
+      setCroppedBlob(result);
+      setCropUrl(url);
+      setStep(2);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setProcessingError(apiMessage(error));
+      const response = errorDetections(error);
+      if (response) setDetection(response);
+    } finally {
+      if (version === requestVersion.current) setBusy(null);
+    }
+  }
+
+  async function renderSheet() {
+    if (!croppedBlob || !cropUrl) return;
+    if (
+      !layoutValuesValid ||
+      quantity < 1 ||
+      quantity > 25 ||
+      quantity > capacity.total ||
+      layout.photosPerRow > capacity.columns
+    ) {
+      setLayoutWarning(
+        'The selected quantity or row width does not fit within the configured A4 sheet.',
+      );
+      return;
+    }
+    const current = clearController(layoutController);
+    const version = requestVersion.current;
+    setBusy('layout');
+    setProcessingError('');
+    setLayoutWarning('');
+    setSheetUrl('');
+    const photoFile = new File([croppedBlob], 'passport-photo.jpg', { type: 'image/jpeg' });
+    try {
+      const result = await createLayout(photoFile, quantity, layoutRequest, current.signal);
+      if (version !== requestVersion.current) return;
+      setSheetUrl(URL.createObjectURL(result));
+      setStep(3);
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setLayoutWarning(apiMessage(error));
+    } finally {
+      if (version === requestVersion.current) setBusy(null);
+    }
+  }
+
+  function updateLayout<K extends keyof LayoutRequest>(key: K, value: number) {
+    setLayout((previous) => ({ ...previous, [key]: value }));
+    setSheetUrl('');
+    setLayoutWarning('');
+  }
+
+  function cancelRequest() {
+    detectController.current?.abort();
+    cropController.current?.abort();
+    layoutController.current?.abort();
+    setBusy(null);
+    setProcessingError('The request was cancelled. You can adjust the photo or try again.');
+  }
+
+  const canAutoCrop = Boolean(
+    detection &&
+    detection.status !== 'NO_FACE' &&
+    detection.status !== 'LOW_CONFIDENCE' &&
+    detection.detections.length > 0 &&
+    (detection.detections.length === 1 || selectedFace !== null),
+  );
+  const cropResolutionIsLow = Boolean(
+    crop && (crop.width < preset.outputWidthPixels || crop.height < preset.outputHeightPixels),
+  );
+
   return (
-    <section className="max-w-2xl space-y-4">
-      <p className="text-sm font-semibold uppercase tracking-wide text-indigo-700">Planned tool</p>
-      <h1 className="text-3xl font-bold tracking-tight">Passport Photo Maker</h1>
-      <p className="leading-7 text-slate-600">
-        This tool is not implemented yet. Photo upload, cropping, background changes, and sheet
-        generation are not available in this foundation release.
+    <section className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <Link className="text-sm font-semibold text-blue-300 hover:text-blue-200" to="/">
+            ← Dashboard
+          </Link>
+          <p className="eyebrow mt-5">Passport Photo Maker</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            Photo workspace
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+            Prepare a 35 × 45 mm photo and arrange it on an A4 sheet. Processing stays on this
+            device.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 self-start rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 md:self-auto">
+          <span className="status-dot" aria-hidden="true" /> Manual mode ready
+        </div>
+      </div>
+
+      <ol
+        aria-label="Photo preparation steps"
+        className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4"
+      >
+        {(['Add photo', 'Review crop', 'A4 preview'] as const).map((label, index) => (
+          <li
+            key={label}
+            aria-current={step === index + 1 ? 'step' : undefined}
+            className="flex items-center gap-2 text-xs font-semibold text-slate-400 sm:gap-3 sm:text-sm"
+          >
+            <span className={`step-number shrink-0 ${step === index + 1 ? 'active' : ''}`}>
+              {index + 1}
+            </span>
+            <span>{label}</span>
+          </li>
+        ))}
+      </ol>
+
+      {presetError && (
+        <p className="panel-soft p-3 text-sm text-amber-200" role="status">
+          {presetError}
+        </p>
+      )}
+      {busy && (
+        <div
+          className="panel-soft flex flex-wrap items-center justify-between gap-3 p-3"
+          role="status"
+        >
+          <p aria-live="polite" className="text-sm text-slate-300">
+            {busy === 'file'
+              ? 'Reading image and orientation…'
+              : busy === 'detect'
+                ? 'Checking the image for faces…'
+                : busy === 'crop'
+                  ? 'Rendering your photo locally…'
+                  : 'Building the A4 sheet locally…'}
+          </p>
+          <button className="btn-quiet" onClick={cancelRequest} type="button">
+            Cancel request
+          </button>
+        </div>
+      )}
+      {processingError && (
+        <div
+          className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100"
+          role="alert"
+        >
+          <p className="font-semibold">Processing needs your attention</p>
+          <p className="mt-1 leading-6">{processingError}</p>
+        </div>
+      )}
+
+      <section aria-labelledby="input-heading" className="panel p-4 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="eyebrow">Step 1 · Image input</p>
+            <h2 id="input-heading" className="mt-1 text-lg font-bold text-white">
+              Choose a portrait
+            </h2>
+          </div>
+          {file && (
+            <button className="btn-quiet" onClick={clearImage} type="button">
+              Clear photo
+            </button>
+          )}
+        </div>
+        {!file ? (
+          <>
+            <div
+              role="button"
+              tabIndex={0}
+              className={`mt-5 flex min-h-48 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors ${dragActive ? 'border-blue-300 bg-blue-500/10' : 'border-slate-600 bg-slate-950/40 hover:border-slate-400 hover:bg-slate-900'}`}
+              onClick={() => inputRef.current?.click()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  inputRef.current?.click();
+                }
+              }}
+              onDragEnter={(event) => {
+                event.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={(event) => {
+                event.preventDefault();
+                setDragActive(false);
+              }}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragActive(false);
+                void acceptFile(event.dataTransfer.files[0]);
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-12 place-items-center rounded-xl bg-blue-500/15 text-2xl text-blue-200"
+              >
+                ↑
+              </span>
+              <span className="mt-4 font-semibold text-slate-100">
+                Drop a photo here or browse files
+              </span>
+              <span className="mt-1 text-sm text-slate-400">JPEG or PNG · Maximum 20 MiB</span>
+            </div>
+            <input
+              ref={inputRef}
+              accept="image/jpeg,image/png"
+              aria-label="Choose a JPEG or PNG portrait"
+              className="sr-only"
+              onChange={(event) => void acceptFile(event.currentTarget.files?.[0])}
+              type="file"
+            />
+          </>
+        ) : (
+          <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-3">
+              <img
+                alt="Original uploaded portrait"
+                className="max-h-[420px] max-w-full rounded-lg object-contain"
+                src={sourceUrl}
+              />
+            </div>
+            <div className="flex flex-col justify-between gap-5">
+              <div className="space-y-3 text-sm">
+                <p className="break-all font-medium text-slate-200">{file.name}</p>
+                <p className="text-slate-400">
+                  {sourceWidth} × {sourceHeight} px <span className="text-slate-600">·</span>{' '}
+                  {(file.size / 1024 / 1024).toFixed(2)} MiB
+                </p>
+                <p className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs leading-5 text-slate-400">
+                  Image orientation is normalized before crop coordinates are sent. Your original
+                  file is not saved by the app.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  className="btn-primary"
+                  disabled={busy !== null}
+                  onClick={() => void runDetection()}
+                  type="button"
+                >
+                  {busy === 'detect' ? 'Checking…' : 'Detect face'}
+                </button>
+                <button
+                  className="btn-secondary"
+                  disabled={busy !== null}
+                  onClick={chooseReplacement}
+                  type="button"
+                >
+                  Replace
+                </button>
+                <input
+                  ref={inputRef}
+                  accept="image/jpeg,image/png"
+                  aria-label="Replace with a JPEG or PNG portrait"
+                  className="sr-only"
+                  onChange={(event) => void acceptFile(event.currentTarget.files?.[0])}
+                  type="file"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+        {fileError && (
+          <p className="mt-3 text-sm text-rose-200" role="alert">
+            {fileError}
+          </p>
+        )}
+      </section>
+
+      {file && crop && (
+        <section aria-labelledby="crop-heading" className="panel p-4 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div>
+              <p className="eyebrow">Step 2 · Crop editor</p>
+              <h2 id="crop-heading" className="mt-1 text-lg font-bold text-white">
+                Review your framing
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                The guide keeps the selected photo ratio. Move it to include the full face and chin.
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-slate-300">
+              Photo size
+              <select
+                aria-label="Photo size preset"
+                className="field w-auto"
+                onChange={(event) => {
+                  const selected =
+                    presets.find((item) => item.id === event.target.value) ?? DEFAULT_PRESET;
+                  setPreset(selected);
+                  setCrop(initialCrop(sourceWidth, sourceHeight, selected.aspectRatio));
+                  setStep(2);
+                  setCroppedBlob(null);
+                  setCropUrl('');
+                  setSheetUrl('');
+                }}
+                value={preset.id}
+              >
+                {presets.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.displayName} · {item.dpi} DPI
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="mt-5 grid gap-6 xl:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="min-w-0">
+              <CropEditor
+                aspectRatio={aspectRatio}
+                crop={crop}
+                detections={detection?.detections ?? []}
+                imageUrl={sourceUrl}
+                onCropChange={(next) => {
+                  setCrop(next);
+                  setStep(2);
+                  setCroppedBlob(null);
+                  setCropUrl('');
+                  setSheetUrl('');
+                }}
+                selectedFaceIndex={selectedFace}
+                sourceHeight={sourceHeight}
+                sourceWidth={sourceWidth}
+              />
+              {detection && detection.detections.length > 1 && (
+                <fieldset className="mt-4 rounded-lg border border-slate-700 p-3">
+                  <legend className="px-1 text-sm font-semibold text-slate-200">
+                    Choose a face
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
+                    {detection.detections.map((face, index) => (
+                      <button
+                        aria-pressed={selectedFace === index}
+                        className={`rounded-lg border px-3 py-2 text-sm ${selectedFace === index ? 'border-blue-400 bg-blue-500/20 text-blue-100' : 'border-slate-600 text-slate-300'}`}
+                        key={index}
+                        onClick={() => setSelectedFace(index)}
+                        type="button"
+                      >
+                        Face {index + 1} · {Math.round(face.confidence * 100)}%
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+            <aside className="space-y-4">
+              <div className="panel-soft p-4">
+                <h3 className="font-semibold text-white">Photo settings</h3>
+                <dl className="mt-3 space-y-2 text-sm">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-400">Size</dt>
+                    <dd>
+                      {preset.widthMillimeters} × {preset.heightMillimeters} mm
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-400">Resolution</dt>
+                    <dd>{preset.dpi} DPI</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-slate-400">Output</dt>
+                    <dd>
+                      {preset.outputWidthPixels} × {preset.outputHeightPixels} px
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-3 border-t border-slate-700 pt-3 text-xs leading-5 text-slate-400">
+                  The crop uses {sourceWidth} × {sourceHeight} oriented source pixels.
+                  Low-resolution crops are rejected by the backend.
+                </p>
+              </div>
+              <div className="panel-soft p-4">
+                <h3 className="font-semibold text-white">Background</h3>
+                <p className="mt-2 text-sm leading-5 text-slate-400">
+                  Background editing is planned and is not available in this version.
+                </p>
+                <span className="mt-3 inline-flex rounded-full border border-slate-600 px-2.5 py-1 text-xs text-slate-400">
+                  Not available yet
+                </span>
+              </div>
+              {detection?.warnings.map((warning) => (
+                <p
+                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100"
+                  key={warning}
+                >
+                  {warningText(warning)}
+                </p>
+              ))}
+              {detection?.detections.map((face, index) => (
+                <p className="text-xs text-slate-400" key={`confidence-${index}`}>
+                  Face {index + 1}: {Math.round(face.confidence * 100)}% confidence
+                </p>
+              ))}
+              {cropResolutionIsLow && (
+                <p
+                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100"
+                  role="status"
+                >
+                  The selected crop is below {preset.outputWidthPixels} ×{' '}
+                  {preset.outputHeightPixels} px. Choose a higher-resolution image or enlarge the
+                  crop frame.
+                </p>
+              )}
+              <button
+                className="btn-primary w-full"
+                disabled={
+                  busy !== null ||
+                  crop.width < preset.outputWidthPixels ||
+                  crop.height < preset.outputHeightPixels
+                }
+                onClick={() => void renderCrop('MANUAL')}
+                type="button"
+              >
+                {busy === 'crop' ? 'Rendering photo…' : 'Create manual crop'}
+              </button>
+              <button
+                className="btn-secondary w-full"
+                disabled={busy !== null || !canAutoCrop}
+                onClick={() => void renderCrop('AUTO')}
+                type="button"
+              >
+                Use automatic crop
+              </button>
+              {!detection && (
+                <p className="text-xs leading-5 text-slate-500">
+                  Run face detection to see whether automatic framing is available. Manual crop
+                  works independently.
+                </p>
+              )}
+            </aside>
+          </div>
+          {cropUrl && croppedBlob && (
+            <div className="mt-6 rounded-xl border border-emerald-400/25 bg-emerald-400/5 p-4 sm:p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                <img
+                  alt="Rendered passport photo crop preview"
+                  className="h-[160px] w-[124px] rounded-md border border-slate-600 bg-white object-contain"
+                  src={cropUrl}
+                />
+                <div className="flex-1">
+                  <p className="font-semibold text-emerald-100">Crop preview ready</p>
+                  <p className="mt-1 text-sm text-slate-300">
+                    {preset.outputWidthPixels} × {preset.outputHeightPixels} pixels. Review the
+                    face, chin, and framing before continuing.
+                  </p>
+                  <p className="mt-2 text-xs text-slate-500">Background has not been changed.</p>
+                </div>
+                <button
+                  className="btn-primary"
+                  disabled={busy !== null}
+                  onClick={() => setStep(3)}
+                  type="button"
+                >
+                  Use this crop
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {croppedBlob && cropUrl && (
+        <section aria-labelledby="layout-heading" className="panel p-4 sm:p-6">
+          <div>
+            <p className="eyebrow">Step 3 · A4 sheet</p>
+            <h2 id="layout-heading" className="mt-1 text-lg font-bold text-white">
+              Arrange your photos
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">
+              The backend places each photo at its configured size without stretching.
+            </p>
+          </div>
+          <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="space-y-4">
+              <div className="panel-soft flex min-h-72 items-center justify-center p-5">
+                {sheetUrl ? (
+                  <img
+                    alt="Generated A4 photo sheet preview"
+                    className="max-h-[620px] max-w-full border border-slate-600 bg-white shadow-lg"
+                    src={sheetUrl}
+                  />
+                ) : (
+                  <div className="flex aspect-[210/297] max-h-[430px] w-full max-w-[305px] flex-col border border-slate-500 bg-white text-slate-900 shadow-lg">
+                    <div
+                      aria-hidden="true"
+                      className="flex w-full flex-col"
+                      style={{
+                        gap: `${Math.max(1, layout.verticalSpacingMm * 1.2)}px`,
+                        paddingInline: `${(layout.minimumSideMarginMm / layout.paperWidthMm) * 100}%`,
+                        paddingTop: `${(layout.topMarginMm / layout.paperWidthMm) * 100}%`,
+                      }}
+                    >
+                      {previewRows.map((row) => (
+                        <div
+                          className="flex w-full justify-center"
+                          key={row[0]}
+                          style={{ gap: `${Math.max(1, layout.horizontalSpacingMm * 1.2)}px` }}
+                        >
+                          {row.map((index) => (
+                            <img
+                              alt=""
+                              className="h-auto border border-slate-300"
+                              key={index}
+                              src={cropUrl}
+                              style={{
+                                width: `${(layout.photoWidthMm / layout.paperWidthMm) * 100}%`,
+                              }}
+                            />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <p className="text-center text-xs text-slate-500">
+                {sheetUrl
+                  ? 'Generated PNG preview from the local backend.'
+                  : 'Approximate placement preview. Generate the sheet to confirm server validation and rendering.'}
+              </p>
+            </div>
+            <div className="space-y-4">
+              <div className="panel-soft space-y-4 p-4">
+                <h3 className="font-semibold text-white">Sheet settings</h3>
+                <label className="block text-sm text-slate-300">
+                  Number of photos{' '}
+                  <input
+                    className="field mt-1"
+                    max={Math.min(25, capacity.total)}
+                    min={1}
+                    onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)}
+                    type="number"
+                    value={quantity}
+                  />
+                </label>
+                <label className="block text-sm text-slate-300">
+                  Photos per row{' '}
+                  <input
+                    className="field mt-1"
+                    max={Math.max(1, capacity.columns)}
+                    min={1}
+                    onChange={(event) =>
+                      updateLayout('photosPerRow', event.currentTarget.valueAsNumber)
+                    }
+                    type="number"
+                    value={layout.photosPerRow}
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-sm text-slate-300">
+                    Horizontal gap (mm)
+                    <input
+                      className="field mt-1"
+                      min={0}
+                      onChange={(event) =>
+                        updateLayout('horizontalSpacingMm', event.currentTarget.valueAsNumber)
+                      }
+                      step={0.5}
+                      type="number"
+                      value={layout.horizontalSpacingMm}
+                    />
+                  </label>
+                  <label className="text-sm text-slate-300">
+                    Vertical gap (mm)
+                    <input
+                      className="field mt-1"
+                      min={0}
+                      onChange={(event) =>
+                        updateLayout('verticalSpacingMm', event.currentTarget.valueAsNumber)
+                      }
+                      step={0.5}
+                      type="number"
+                      value={layout.verticalSpacingMm}
+                    />
+                  </label>
+                </div>
+                <label className="block text-sm text-slate-300">
+                  Top margin (mm)
+                  <input
+                    className="field mt-1"
+                    min={0}
+                    onChange={(event) =>
+                      updateLayout('topMarginMm', event.currentTarget.valueAsNumber)
+                    }
+                    step={0.5}
+                    type="number"
+                    value={layout.topMarginMm}
+                  />
+                </label>
+                <div className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm">
+                  <p className="font-semibold text-slate-200">A4 capacity</p>
+                  <p className="mt-1 text-slate-400">
+                    {layoutValuesValid
+                      ? `${capacity.configuredColumns} columns × ${capacity.rows} rows = ${capacity.total} photos`
+                      : 'Enter valid layout measurements to calculate capacity.'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Default sheet uses 5 columns, 5 rows, 3 mm gaps, and 10 mm top and bottom
+                    margins.
+                  </p>
+                </div>
+                {quantityExceedsCapacity && (
+                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                    The selected quantity or row width exceeds the current sheet capacity.
+                  </p>
+                )}
+                {!layoutValuesValid && (
+                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                    Enter a valid number in every layout setting.
+                  </p>
+                )}
+                {!Number.isInteger(quantity) && (
+                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                    Enter a whole number of photos.
+                  </p>
+                )}
+                {layoutWarning && (
+                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                    {layoutWarning}
+                  </p>
+                )}
+                <button
+                  className="btn-primary w-full"
+                  disabled={
+                    busy !== null ||
+                    !layoutValuesValid ||
+                    !Number.isInteger(quantity) ||
+                    quantity < 1 ||
+                    quantity > Math.min(25, capacity.total) ||
+                    layout.photosPerRow > capacity.columns
+                  }
+                  onClick={() => void renderSheet()}
+                  type="button"
+                >
+                  {busy === 'layout' ? 'Building A4 preview…' : 'Generate A4 preview'}
+                </button>
+              </div>
+              {sheetUrl && (
+                <a
+                  className="btn-secondary w-full"
+                  download="oc-work-done-a4-sheet.png"
+                  href={sheetUrl}
+                >
+                  Download PNG
+                </a>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <p className="text-center text-xs leading-5 text-slate-500">
+        No printing, background replacement, or remote processing is performed.
       </p>
-      <Link className="inline-block font-semibold text-indigo-700" to="/">
-        Return to dashboard
-      </Link>
     </section>
   );
 }

@@ -1,28 +1,29 @@
 # Project Status
 
-**Current phase:** Phase 5 — REST API Integration (implemented and verified)
+**Current phase:** Phase 6 — Dashboard and Passport Photo Frontend (implemented and verified)
 
 ## Implemented
 
-- Java 21/Spring Boot local API foundation, React dashboard shell, crop/image engine, and deterministic A4 layout renderer.
-- Versioned endpoints: `GET /api/v1/passport/presets`, `POST /detect`, `/crop`, and `/layout`; existing health/tools endpoints remain.
-- Validated DTOs, structured detection/crop results, safe error responses, JPEG/PNG binary responses, and request/decoded/output limits.
-- Loopback Host, exact Origin, and cross-site Fetch Metadata checks; POST CORS restricted to the configured frontend origin.
-- Request-scoped in-memory processing; no persistent photo storage.
-- MockMvc integration tests for manual/automatic crop, detection states, layout, overflow, content types, invalid/oversized images, and local request protections.
+- Responsive dark navy/slate application shell, typographic OC mark, dashboard, mobile navigation, backend status, and typed tool UI registry.
+- Dashboard loads authoritative availability from `GET /api/tools`. The Passport Photo Maker stays `COMING_SOON`; its route opens a clearly scoped workspace for capabilities already supported by the backend.
+- Local JPEG/PNG upload, size/dimension checks, original preview, replacement/reset, EXIF-oriented dimensions, fixed-ratio keyboard/pointer crop adjustment, manual crop request and result preview.
+- Detection API integration with explicit unavailable/error warnings and multiple-face selection UI when detections are returned.
+- API-driven preset list and A4 configuration, browser capacity estimate, generated sheet preview and PNG download.
+- Request cancellation, abort on reset/unmount, stale response guards, and object URL cleanup.
+- Backend manual crop and A4 layout are usable. Automatic face detection is unavailable in the current runtime. Background editing and printing are not implemented.
 
-## Not implemented / limitations
+## Limitations
 
-- No concrete YuNet/OpenCV face detector or model. Production `/detect` and AUTO `/crop` return `503 MODEL_UNAVAILABLE`; integration tests use a deterministic mock detector.
-- Passport Photo Maker remains `COMING_SOON` because no upload UI exists.
-- Background removal and printing are not implemented.
-- Per-session API capability and real embedded-container multipart cleanup verification remain open.
-- No Python prototype source or approved portrait samples were found; no photo visual-quality claim is made.
+- There is only one backend photo preset: 35 × 45 mm at 300 DPI (413 × 531 px).
+- No concrete face detector/model is shipped; the detect and auto-crop endpoints return `MODEL_UNAVAILABLE`.
+- The background panel is explanatory only. There is no background processing.
+- Preview tests are deterministic utility tests plus backend API integration coverage; full browser/device end-to-end tests and portrait visual review are not available in this environment.
+- Browser crop coordinates use the image decoder's EXIF-oriented source dimensions, matching the backend normalized coordinate contract. Orientation consistency is covered by documented behavior; the frontend has no browser fixture test for every EXIF orientation.
 
 ## Verification
 
-Backend `verify` passed: 44 tests, 0 failures, 0 errors, 0 skipped, on Java 21 with Maven 3.9.12. Demo tests write to ignored workspace-local `backend/target/test-output` because restricted system-temp cleanup failed in this environment. Maven Wrapper bootstrap failed before launch; direct Maven was used. See `TEST_REPORT.md`.
+Phase 6 frontend verification passed: 8 Node tests, ESLint, strict TypeScript, Prettier, and Vite production build. Local API smoke passed. A live synthetic manual-crop → A4-layout API workflow returned a 413 × 531 JPEG and 2480 × 3508 PNG; face detection returned the documented `503 MODEL_UNAVAILABLE`. Full browser/device E2E testing was not available. See `TEST_REPORT.md`.
 
 ## Next recommended task
 
-Resolve local detector/model integration and inspect API security with real embedded-container tests before implementing the frontend photo workflow. Keep background removal and printing in separate approved phases.
+Choose and verify a local face detector/model. Then add browser-level integration coverage with approved non-sensitive portrait fixtures before considering background processing.

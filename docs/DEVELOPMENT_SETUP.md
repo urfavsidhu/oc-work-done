@@ -81,6 +81,7 @@ Frontend, from `frontend/`:
 
 ```powershell
 npm.cmd ci
+npm.cmd test
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd run format:check
@@ -90,8 +91,8 @@ npm.cmd run smoke:api
 
 Run `smoke:api` while the backend is running. Node loads `frontend/.env.local` when present; the script fetches the health and tools endpoints using `VITE_API_BASE_URL` and checks the development CORS response for `FRONTEND_ORIGIN` (default `http://localhost:5173`).
 
-The versioned multipart photo APIs are covered by MockMvc integration tests in `mvnw.cmd --batch-mode test`; request examples and validation details are in [API Contracts](API_CONTRACTS.md). The frontend smoke test checks health/tools only because it does not yet provide photo-upload controls.
+The versioned multipart photo APIs are covered by MockMvc integration tests in `mvnw.cmd --batch-mode test`; request examples and validation details are in [API Contracts](API_CONTRACTS.md). `npm.cmd test` uses Node's built-in test runner for deterministic crop geometry, coordinate mapping, upload validation, and A4 capacity rules. The frontend smoke test checks health/tools; manual crop and layout UI calls use the documented multipart contracts.
 
 ## Current scope
 
-The dashboard, status indicator, tool registry, and Passport Photo route remain a UI foundation. The photo tool is marked `COMING_SOON`. Crop/layout APIs exist; automatic detection reports unavailable until a local face-detector model is configured. OpenCV, ONNX Runtime, and model files are not in the dependency graph. No database, authentication, cloud services, or printing is set up.
+The dashboard and responsive Passport Photo workspace are implemented. Manual cropping and A4 layout call the Java API. The backend tool registry remains `COMING_SOON` because automatic detection returns unavailable until a local face-detector model is configured. OpenCV, ONNX Runtime, and model files are not in the dependency graph. Background replacement, printing, a database, authentication, and cloud services are not included.

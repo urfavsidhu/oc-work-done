@@ -1,7 +1,29 @@
-# Frontend workspace
+# OC Work Done Frontend
 
-# Frontend
+React 19, strict TypeScript, Vite, Tailwind CSS, React Router, ESLint, and Prettier provide the responsive local application UI.
 
-React, strict TypeScript, Vite, Tailwind CSS, React Router, ESLint, and Prettier foundation. The dashboard and Passport Photo route are present; the latter states clearly that processing is unavailable. A typed UI registry and centralized local API client connect to the backend metadata endpoints.
+## Workspace flow
 
-Install, lint, type-check, and build instructions are in [Development Setup](../docs/DEVELOPMENT_SETUP.md). See [Architecture](../docs/ARCHITECTURE.md) and the [Module Development Guide](../docs/MODULE_DEVELOPMENT_GUIDE.md).
+1. Choose or drop a JPEG/PNG (up to 20 MiB); the browser validates the oriented dimensions and shows the source preview.
+2. Review a fixed-ratio 35 × 45 mm crop. Drag or resize it with pointer controls, or focus the crop and use arrow keys. Shift + arrow moves farther; plus/minus resizes. The browser submits integer coordinates in the EXIF-oriented source raster to the backend manual crop API.
+3. Review the rendered 413 × 531 crop. Configure quantity, row width, gaps, and top margin, then request a real A4 render from the backend and preview/download its PNG.
+
+Face detection is connected to the API. The current Java runtime has no detector model, so the interface reports `MODEL_UNAVAILABLE` and leaves manual cropping available. It does not guess a face. The tool registry therefore retains the backend's `COMING_SOON` availability. The workspace communicates the available manual crop/layout path. Background removal and printing are not implemented.
+
+The frontend API base is configured with `VITE_API_BASE_URL` (default `http://127.0.0.1:8080/api`). Requests are cancellable in the browser, stale responses are ignored, and temporary image object URLs are revoked when replaced or cleared. Aborting a fetch does not guarantee cancellation of synchronous work already running in the backend.
+
+## Commands
+
+```powershell
+npm.cmd ci
+npm.cmd test
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run format:check
+npm.cmd run build
+npm.cmd run smoke:api
+```
+
+`npm.cmd test` uses Node's built-in test runner (Node 24+) for deterministic crop-ratio, source-coordinate mapping, image-validation, and A4-capacity tests. Backend crop/layout and failure cases are covered by Spring MockMvc tests. Browser interaction across viewport sizes and visual portrait review still require a browser test setup and approved non-sensitive photos.
+
+See [Development Setup](../docs/DEVELOPMENT_SETUP.md), [API Contracts](../docs/API_CONTRACTS.md), and [Privacy and Security](../docs/PRIVACY_AND_SECURITY.md).

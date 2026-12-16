@@ -1,10 +1,13 @@
 # Roadmap
 
-The roadmap is a proposal, not authorization to begin a phase. Start only the phase explicitly requested and stop at its boundary.
+The roadmap records proposed future work; start only a phase explicitly requested by the project owner.
 
 1. **Phase 1 — Architecture and documentation:** complete.
-2. **Phase 2 — Full-stack foundation:** complete. Maven/Spring Boot and React/Vite foundations, dashboard shell, static tool registry, local health/tools API, restricted development CORS, and baseline checks are in place.
-3. **Next approved phase — Passport Photo processing foundation:** define acceptance criteria and safe image input validation/decoding, then proceed incrementally. This roadmap does not authorize implementation; wait for a phase prompt.
-4. **Later approved phases — Passport Photo capabilities:** EXIF handling, crop interaction and replaceable face detection, exact-size output, local background removal with a reviewed model, and independent A4 composition/preview. Split further as needed.
+2. **Phase 2 — Full-stack foundation:** complete.
+3. **Phase 3 — Java crop engine foundation:** complete; no production detector/model is included.
+4. **Phase 4 — A4 photo layout engine:** complete.
+5. **Phase 5 — REST API integration:** complete.
+6. **Phase 6 — Dashboard and Passport Photo frontend:** complete for upload, manual crop, and A4 preview.
+7. **Potential next phase — Local face detector/model:** evaluate licensing, runtime compatibility, model provenance, CPU performance, and approved fixture quality before implementation.
 
-Printing remains out of scope. Do not add unspecified productivity tools, remote AI, persistent photo storage, or a database without explicit approval.
+Background processing and printing remain separate future scopes. Do not add unspecified productivity tools, remote AI, persistent photo storage, or a database without explicit approval.

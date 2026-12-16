@@ -2,7 +2,7 @@
 
 ## Status
 
-Phase 5 exposes the existing in-memory crop and A4 engines. The photo APIs are versioned under `/api/v1/passport`. The service binds to `127.0.0.1`; requests are size-bounded, origin/host checked, and do not persist photos. The older `/api/health` and `/api/tools` foundation endpoints remain.
+Phase 5 exposes the existing in-memory crop and A4 engines. The photo APIs are versioned under `/api/v1/passport`. The service binds to `127.0.0.1`; requests are size-bounded, origin/host checked, and do not persist photos. The React frontend uses these contracts for manual crop and A4 layout. The older `/api/health` and `/api/tools` foundation endpoints remain.
 
 ## Security and payload limits
 
@@ -100,5 +100,5 @@ Start the backend from `backend/` with Java 21 and `.\mvnw.cmd spring-boot:run`.
 ## Limitations
 
 - The default runtime has no concrete face detector/model; detect and AUTO crop return `MODEL_UNAVAILABLE`. Tests use a deterministic mock detector for integration coverage.
-- No upload UI, async job API, cancellation, rate limiting, authentication, print endpoint, background-removal endpoint, or persistence is included.
+- No async job API, server-side cancellation, rate limiting, authentication, print endpoint, background-removal endpoint, or persistence is included. The frontend now provides the manual crop and A4 workflow.
 - Origin/Host validation and CORS are local protections, not a substitute for OS-level isolation or a fully designed per-session request capability.

@@ -2,7 +2,7 @@
 
 ## Status and goals
 
-The modular monolith direction is established. Phases 2–4 implement the Spring Boot shell, React dashboard, bounded crop engine, and A4 layout engine. Phase 5 exposes the backend processing services through versioned multipart REST endpoints; the frontend photo workflow remains unimplemented. The design favors local processing, feature ownership, and replaceable image engines without a dynamic plugin loader.
+The modular monolith direction is established. Phases 2–5 implement the Spring Boot/React foundation, bounded crop engine, A4 renderer, and versioned REST endpoints. Phase 6 adds the responsive dashboard and Passport Photo workspace for manual crop and A4 preview. Face detection/model inference remains unavailable in the backend runtime.
 
 ## Runtime shape
 
@@ -22,7 +22,7 @@ Spring Boot adapter (loopback only)
        └─ independent A4 layout engine and renderer
 ```
 
-**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview; and Phase 5 preset/detect/crop/layout REST endpoints with DTO validation, binary output, request limits, and loopback-origin checks. There is no concrete face detection adapter or photo UI; automatic detection returns an explicit unavailable-model error. A per-session request capability remains unimplemented.
+**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview; Phase 5 preset/detect/crop/layout REST endpoints with DTO validation, binary output, request limits, and loopback-origin checks; and Phase 6 responsive dashboard and manual photo workflow. No concrete face detection adapter/model exists, so automatic detection returns an explicit unavailable-model error. A per-session request capability remains unimplemented.
 
 The browser handles presentation and user interaction. Spring Boot exposes REST endpoints, validates requests, coordinates feature services, and serializes responses. Core rules and image transformations belong in plain Java services and value types, not controllers or React components. The A4 layout engine is independent of face detection and background removal.
 
