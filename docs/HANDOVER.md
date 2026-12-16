@@ -2,45 +2,50 @@
 
 ## Product purpose
 
-OC Work Done is planned as a local-first responsive productivity toolbox. The initial tool is Passport Photo Maker. The product tagline is “Everyday tasks. One click away.”
+OC Work Done is a local-first responsive productivity toolbox. Its first planned tool is Passport Photo Maker. The tagline is “Everyday tasks. One click away.”
 
 ## Current implementation status
 
-Phase 1 documentation is established. There is no application implementation: no Java or TypeScript sources, Maven or frontend manifests, REST endpoints, image processing, or UI. No tests/builds were run. The Python prototype was not present in the inspected workspace.
+Phase 2 full-stack foundation is implemented and verified. The Java/Spring API shell and React/TypeScript shell run locally. Passport Photo Maker is deliberately reported as `COMING_SOON`; no photo processing capability exists.
 
-## Important architectural decisions
+## Important architecture and decisions
 
-- Java 21 / Spring Boot backend plus React / strict TypeScript frontend.
-- Modular monolith, packages organized by feature, namespace `com.ocworkdone`.
-- Plain Java core services; Spring controllers are adapters/orchestrators, not business-logic owners.
-- Static lightweight tool registry; no dynamic plugin loading.
-- Replaceable local face detection and background removal boundaries; independent A4 layout engine.
-- Local-first privacy; no remote photo processing, database, cloud storage, or printing.
-- Initial ADRs are in `docs/adr/`; their accepted status records design direction, not implementation.
+- Java 21 / Spring Boot 3.5.16 backend, React 19.3.1 / TypeScript 5.9.3 frontend.
+- Modular monolith with backend namespace `com.ocworkdone`; code is organized by feature.
+- Maven Wrapper 3.3.4 pins Maven 3.9.12. Spring Boot's parent POM manages backend dependency versions.
+- npm direct dependencies are exact-pinned and transitive dependencies are locked in `frontend/package-lock.json`.
+- Static backend tool registry is authoritative; typed frontend registry maps known IDs to UI routes/components. There is no dynamic plugin loader.
+- Backend binds to `127.0.0.1`; dev CORS has one exact allowed origin, configurable by environment.
+- Shared API error JSON avoids exposing stack traces or request content.
+- No database, authentication, remote image processing, photo uploads, printing, OpenCV, or ONNX model is included.
+- Six initial ADRs in `docs/adr/` document architectural direction, not implemented photo processing.
 
 ## Repository navigation
 
-- `AGENTS.md`: permanent rules and workflow.
-- `docs/PRODUCT_REQUIREMENTS.md`: product scope and requirements.
-- `docs/ARCHITECTURE.md` and `docs/PROJECT_STRUCTURE.md`: boundaries and repository map.
-- `docs/API_CONTRACTS.md`, `docs/MODULE_DEVELOPMENT_GUIDE.md`: proposed API and tool registration.
-- `docs/IMAGE_PROCESSING.md`, `docs/PRIVACY_AND_SECURITY.md`: processing/privacy constraints.
-- `docs/TESTING_STRATEGY.md`, `docs/ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/KNOWN_ISSUES.md`: quality and status.
-- `docs/TEST_REPORT.md` and `docs/tools/passport/`: verification record and tool-specific documentation entry point.
-- `reference/`, `test-fixtures/`, `scripts/`: documented empty-purpose locations; see their README files.
+- `AGENTS.md`: permanent project workflow and privacy rules.
+- `backend/`: Maven/Spring application. Start at `src/main/java/com/ocworkdone/application/OcWorkDoneApplication.java`.
+- `frontend/`: Vite application. Routes are in `src/app/App.tsx`; API client in `src/api/client.ts`; typed UI registry in `src/features/dashboard/toolUiRegistry.ts`.
+- `scripts/verify-local-api.mjs`: Node smoke check for the live local API and configured dev origin.
+- `docs/PRODUCT_REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACTS.md`: requirements, boundaries, and current API behavior.
+- `docs/DEVELOPMENT_SETUP.md`: versions and verified Windows setup commands.
+- `docs/TESTING_STRATEGY.md`, `docs/TEST_REPORT.md`, `docs/PROJECT_STATUS.md`, `docs/KNOWN_ISSUES.md`: verification and current state.
+- `docs/tools/passport/`, `reference/`, `test-fixtures/`: tool docs and safe reference/fixture locations.
 
 ## Build and test instructions
 
-There are no verified build or test commands yet. The planned stack is Java 21/Spring Boot with Maven Wrapper and React/TypeScript/Vite. Select and pin versions and record working commands during the build-foundation phase.
+Follow [Development Setup](DEVELOPMENT_SETUP.md). In brief, use Java 21, `backend\mvnw.cmd clean verify`, and Node 24+ with `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, and `npm.cmd run smoke:api`. Run the smoke check while the backend is running.
+
+Latest results are recorded in [Test Report](TEST_REPORT.md). Backend test logs include a Mockito dynamic-agent warning from the test dependency; all 5 tests passed.
 
 ## Known issues and outstanding decisions
 
-See [Known Issues](KNOWN_ISSUES.md) and [Project Status](PROJECT_STATUS.md). In brief: no source implementation or prototype; exact dependency versions are open; loopback API request protection needs a concrete design; image resource limits, model/license, crop policy, and final layout defaults remain to be specified.
+See [Known Issues](KNOWN_ISSUES.md). Key items: prototype unavailable; no photo-processing feature; no complete defense against malicious websites targeting loopback; and image limits/model/crop/layout rules remain undecided.
 
 ## Completed phases
 
-- Phase 1 — Architecture and Documentation: complete for the requested documentation-only scope.
+- Phase 1 — Architecture and Documentation.
+- Phase 2 — Full-Stack Foundation.
 
 ## Current phase and next recommended task
 
-Current phase is Phase 1 (complete). Phase 2 should establish pinned build foundations and verified setup instructions. Do not start it without an explicit phase prompt.
+Phase 2 is complete. Wait for the next phase prompt. A reasonable next step is to specify and implement safe image input validation/decoding before crop processing. Do not add the crop engine without its own approved phase.

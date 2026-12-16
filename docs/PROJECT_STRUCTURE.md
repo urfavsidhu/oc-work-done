@@ -20,15 +20,15 @@ oc-work-done/
 └── scripts/                          # small local development utilities
 ```
 
-This Phase 1 repository contains documentation and directory explanations only. It has no Maven project, frontend package, Java source, or application scripts. Do not add empty implementation classes just to make this diagram concrete.
+The repository now contains minimal backend and frontend foundation projects. No image-processing services or feature implementation exist. Keep future additions within the documented package and UI boundaries; do not add empty implementation classes.
 
 ## Backend growth
 
-When approved, put the Maven project under `backend/`. Use `com.ocworkdone` and organize code by feature. Within a feature, separate API adapters, application orchestration, domain rules, and replaceable processing adapters as justified. Keep shared code small and genuinely shared.
+The Maven project is under `backend/`. Use `com.ocworkdone` and organize code by feature. Within a feature, separate API adapters, application orchestration, domain rules, and replaceable processing adapters as justified. Keep shared code small and genuinely shared.
 
 ## Frontend growth
 
-When approved, put the Vite project under `frontend/`. Organize UI by feature, keep the shared shell and API client separate, and type the registry and API payloads. Avoid creating components or routes for unspecified future tools.
+The Vite project is under `frontend/`. Organize UI by feature, keep the shared shell and API client separate, and type the registry and API payloads. Avoid creating components or routes for unspecified future tools.
 
 ## Data and reference policy
 

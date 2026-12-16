@@ -8,7 +8,7 @@ Do not log image contents, raw request bodies, filenames, personal information, 
 
 ## Local web threat model
 
-Loopback binding reduces network exposure but does not by itself protect a local service from a malicious website. CORS is not an authentication mechanism and is not a complete defense against DNS rebinding or all browser request patterns.
+Loopback binding reduces network exposure but does not by itself protect a local service from a malicious website. CORS is not an authentication mechanism and is not a complete defense against DNS rebinding or all browser request patterns. Phase 2 binds the API to `127.0.0.1` and configures an exact-origin development CORS allowlist; these controls are a foundation only, and Host/Origin validation plus a future upload request capability/CSRF design remain open.
 
 Future implementation must:
 

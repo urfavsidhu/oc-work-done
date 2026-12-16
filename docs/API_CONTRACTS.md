@@ -2,7 +2,7 @@
 
 ## Status
 
-No API is implemented. This document sets design constraints for a future local REST API; routes and schemas below are illustrative starting points, not a published or supported contract. Revisit them during the backend phase.
+The foundation API implements `GET /api/health` and `GET /api/tools`. No photo upload or processing endpoints exist. The response contracts below describe current foundation behavior; future image routes remain proposals.
 
 ## Principles
 
@@ -12,20 +12,32 @@ No API is implemented. This document sets design constraints for a future local 
 - Return stable, non-sensitive error codes. Never include image data, local paths, stack traces, or personal metadata in errors or logs.
 - Avoid persisting uploads. A request/response flow should release image resources after completion.
 
-## Candidate endpoints
+## Implemented foundation endpoints
 
 | Method and path | Purpose | Status |
 | --- | --- | --- |
-| `GET /api/v1/tools` | List authoritative tool descriptors | Proposed |
+| `GET /api/health` | Return `{ "status": "ok" }` when the API is running | Implemented |
+| `GET /api/tools` | List authoritative tool descriptors in `{ "tools": [...] }` | Implemented |
+
+The Passport Photo Maker descriptor has `id`, `displayName`, `description`, `category`, `route`, and `availability`; its current availability is `COMING_SOON`.
+
+## Proposed future endpoints
+
+| Method and path | Purpose | Status |
+| --- | --- | --- |
 | `GET /api/v1/passport-photo/presets` | List supported photo-size presets | Proposed |
 | `POST /api/v1/passport-photo/preview` | Validate an image and return preview/crop guidance | Proposed; privacy and response size to define |
 | `POST /api/v1/passport-photo/sheet` | Compose an A4 sheet from a validated request | Proposed |
 
 No endpoint should be considered committed until request/response schemas, size limits, lifecycle, cancellation, and error semantics are reviewed. The preview and sheet operations may need a different flow to avoid repeating large uploads; do not introduce persistent storage without explicit review.
 
-## Candidate error shape
+## Implemented error shape
 
-An RFC 9457-style problem response may include `type`, `title`, `status`, stable `code`, and a safe `detail`. Do not echo submitted values when they can contain private data. Define field-level validation errors carefully and cap their count and size.
+Application errors return JSON with `timestamp`, `status`, `code`, `title`, `detail`, and `path`. Unknown routes use `NOT_FOUND`; unsupported methods use `METHOD_NOT_ALLOWED`; unexpected exceptions use a generic `INTERNAL_ERROR` detail. Error payloads do not include stack traces or request data. Requests rejected by the Spring CORS layer may receive its plain `403 Invalid CORS request` response before controller error handling.
+
+## Future error contract considerations
+
+Consider whether to align future errors with RFC 9457 while retaining stable error codes and safe details. Do not echo submitted values when they can contain private data. Define field-level validation errors carefully and cap their count and size.
 
 ## Open contract questions
 

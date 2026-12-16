@@ -2,26 +2,64 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is planned as a local-first, responsive productivity toolbox. Its initial tool is Passport Photo Maker. The product is being designed as a modular monolith with a React and TypeScript interface and a Java 21 / Spring Boot local backend.
+OC Work Done is a local-first productivity toolbox. This repository now contains the first Java/React application foundation: a Spring Boot API, a React dashboard shell, and a typed Passport Photo route. The Passport Photo Maker is **coming soon**; image upload, cropping, background removal, and sheet creation are not implemented.
 
-> **Phase 1 status:** This repository currently contains architecture and planning documentation only. No application, processing pipeline, API, or user interface has been implemented.
+## Stack
 
-## Intended technology
+- Java 21, Spring Boot 3.5.16, Maven Wrapper 3.3.4 / Maven 3.9.12.
+- React 19.3.1, TypeScript 5.9.3, Vite 8.4.4, Tailwind CSS 4.3.5, React Router 7.18.7.
+- npm exact-version manifest and `package-lock.json` pin frontend dependencies.
 
-- Backend: Java 21, Spring Boot, Maven Wrapper, Spring Web, Jakarta Bean Validation, JUnit 5, Java2D/ImageIO; OpenCV and ONNX Runtime are planned for local processing.
-- Frontend: React, strict TypeScript, Vite, Tailwind CSS, React Router, ESLint, and Prettier.
-- Runtime: the backend is intended to bind to loopback. Photos are intended to remain on the user's computer.
+See [Development Setup](docs/DEVELOPMENT_SETUP.md) for tested Windows commands and the complete version list.
 
-Exact dependency versions have not yet been selected. See [development setup](docs/DEVELOPMENT_SETUP.md) for the current status.
+## Run locally on Windows
 
-## Documentation
+Use two PowerShell terminals from the repository root. Install a Java 21 JDK and Node 24 or 26 first; adjust `JAVA_HOME` below to the JDK's actual installation folder.
 
-Start with [AGENTS.md](AGENTS.md), then read [project structure](docs/PROJECT_STRUCTURE.md), [architecture](docs/ARCHITECTURE.md), and [project status](docs/PROJECT_STATUS.md). The [roadmap](docs/ROADMAP.md) describes proposed phases. Requirements and design are not evidence that a feature exists.
+**Terminal 1 — backend:**
 
-## Future setup
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+$env:OC_WORK_DONE_API_PORT = '8080'
+Set-Location .\backend
+.\mvnw.cmd spring-boot:run
+```
 
-Build and run instructions will be added when backend and frontend projects exist. See [development setup](docs/DEVELOPMENT_SETUP.md). There are no build or test commands to run yet.
+**Terminal 2 — frontend:**
 
-## Privacy
+```powershell
+Set-Location .\frontend
+Copy-Item .env.example .env.local
+npm.cmd ci
+npm.cmd run dev
+```
 
-Local processing is a product requirement, not a security guarantee established by this documentation. See [privacy and security](docs/PRIVACY_AND_SECURITY.md) for the design requirements and open questions.
+Open the Vite URL shown in the terminal (normally `http://localhost:5173`). `npm.cmd` works in PowerShell installations where the `npm.ps1` shim is blocked by execution policy.
+
+## Foundation endpoints
+
+- `GET http://127.0.0.1:8080/api/health` — local backend health.
+- `GET http://127.0.0.1:8080/api/tools` — authoritative tool metadata; Passport Photo Maker currently reports `COMING_SOON`.
+
+The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default. Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
+
+## Verification commands
+
+```powershell
+# Backend
+Set-Location .\backend
+.\mvnw.cmd clean verify
+
+# Frontend (in a separate terminal, from frontend/)
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run build
+npm.cmd run smoke:api
+```
+
+`smoke:api` requires the backend to be running and verifies health, Passport Photo metadata, and the configured development CORS origin.
+
+## Scope and privacy
+
+No photos are accepted by this foundation. No database, authentication, cloud processing, or printing is included. Future photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).

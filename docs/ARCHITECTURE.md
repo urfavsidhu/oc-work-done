@@ -2,7 +2,7 @@
 
 ## Status and goals
 
-This is the proposed architecture for a new application. No application components exist yet. The design favors a beginner-readable modular monolith, local processing, feature ownership, and replaceable image engines without a dynamic plugin loader.
+The modular monolith direction is established. Phase 2 implements the Spring Boot application shell, health/tools endpoints, local binding, development CORS, and React dashboard shell. Passport Photo processing remains unimplemented. The design favors a beginner-readable modular monolith, local processing, feature ownership, and replaceable image engines without a dynamic plugin loader.
 
 ## Runtime shape
 
@@ -21,6 +21,8 @@ Spring Boot adapter (loopback only)
        ├─ replaceable background removal port → local ONNX implementation (planned)
        └─ independent A4 layout engine (planned)
 ```
+
+**Implemented in Phase 2:** the health endpoint, tool metadata registry, shared JSON error response, exact-origin development CORS allowlist, API client, dashboard, status indicator, and planned-tool route. Image processing, host/origin protections beyond the development CORS allowlist, and a capability/CSRF design remain unimplemented.
 
 The browser handles presentation and user interaction. Spring Boot exposes REST endpoints, validates requests, coordinates feature services, and serializes responses. Core rules and image transformations belong in plain Java services and value types, not controllers or React components. The A4 layout engine is independent of face detection and background removal.
 

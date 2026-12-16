@@ -1,3 +1,7 @@
 # Backend workspace
 
-Reserved for the Java 21 / Spring Boot REST application. Backend code is not implemented in Phase 1. When added, organize packages by feature under `com.ocworkdone`, keeping HTTP adapters separate from framework-independent domain and processing services. See [Architecture](../docs/ARCHITECTURE.md) and the [Module Development Guide](../docs/MODULE_DEVELOPMENT_GUIDE.md).
+# Backend
+
+Java 21 / Spring Boot REST foundation, built with Maven Wrapper. Source is organized under `com.ocworkdone` with application, configuration, tools, shared API/errors, and Passport Photo metadata packages.
+
+No photo processing is implemented. Build and run with the commands in [Development Setup](../docs/DEVELOPMENT_SETUP.md). See [Architecture](../docs/ARCHITECTURE.md) and the [Module Development Guide](../docs/MODULE_DEVELOPMENT_GUIDE.md).
