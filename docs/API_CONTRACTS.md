@@ -2,47 +2,103 @@
 
 ## Status
 
-The foundation API implements `GET /api/health` and `GET /api/tools`. No photo upload or processing endpoints exist. The response contracts below describe current foundation behavior; future image routes remain proposals.
+Phase 5 exposes the existing in-memory crop and A4 engines. The photo APIs are versioned under `/api/v1/passport`. The service binds to `127.0.0.1`; requests are size-bounded, origin/host checked, and do not persist photos. The older `/api/health` and `/api/tools` foundation endpoints remain.
 
-## Principles
+## Security and payload limits
 
-- JSON for metadata and options; bounded multipart upload for image bytes.
-- Local-only binding and strict origin/request validation as described in [Privacy and Security](PRIVACY_AND_SECURITY.md).
-- Validate file size, media type, decoded dimensions, pixel count, preset IDs, and crop coordinates server-side.
-- Return stable, non-sensitive error codes. Never include image data, local paths, stack traces, or personal metadata in errors or logs.
-- Avoid persisting uploads. A request/response flow should release image resources after completion.
+- Allowed browser origin is the exact configured `OC_WORK_DONE_DEV_ORIGIN` (default `http://localhost:5173`). Other origins and non-loopback Host values receive a standard JSON `403`.
+- Requests without `Origin` are supported for command-line clients, but must use a loopback Host. `Sec-Fetch-Site: cross-site` is rejected.
+- Multipart file maximum is 20 MiB; total multipart request maximum is 25 MiB. JPEG and PNG are identified from actual file content.
+- Decoded images are bounded by the Phase 3 default 8000 × 8000 dimensions and 40 million pixels.
+- Layout accepts 1–25 photos per request, requires each cropped image to match configured output dimensions, and caps sheet rasters at 20 million pixels.
+- Processing is synchronous and in-memory/request-scoped. Spring multipart temporary content is cleaned by the framework after request handling; no application photo archive exists.
 
-## Implemented foundation endpoints
+## Endpoints
 
-| Method and path | Purpose | Status |
+### `GET /api/health`
+
+Returns `200 application/json`: `{ "status": "ok" }`.
+
+### `GET /api/tools`
+
+Returns the static authoritative tool registry. Passport Photo Maker remains `COMING_SOON` until the complete UI workflow and detector are available.
+
+### `GET /api/v1/passport/presets`
+
+Returns `200 application/json` with available preset metadata. Initial list contains the default `35x45mm` preset: 35 × 45 mm, 300 DPI, 413 × 531 px, aspect ratio 7:9. The pixel conversion is decimal `HALF_UP`.
+
+### `POST /api/v1/passport/detect`
+
+Consumes `multipart/form-data` with required `file` (JPEG/PNG). Returns `200 application/json` with `status`, face `detections`, source-pixel `bounds`, confidence, available landmarks, and warning codes. No-face, low-confidence, and multiple-face results are explicit statuses; the endpoint never chooses an arbitrary detection.
+
+If no local detector is configured (the current default), returns `503 application/json` with code `MODEL_UNAVAILABLE`. No model is downloaded by the server.
+
+Example:
+
+```powershell
+curl.exe -F "file=@portrait.jpg" http://127.0.0.1:8080/api/v1/passport/detect
+```
+
+### `POST /api/v1/passport/crop`
+
+Consumes multipart `file` and required JSON `request` part:
+
+```json
+{
+  "mode": "MANUAL",
+  "presetId": "35x45mm",
+  "manualCrop": { "x": 240, "y": 180, "width": 700, "height": 900 }
+}
+```
+
+`mode` is required: `AUTO` or `MANUAL`. `presetId` is optional and defaults to `35x45mm`. `selectedFaceIndex` is optional and applies only to `AUTO`; multiple faces without a selection return a warning response instead of selecting one. `manualCrop` is required for `MANUAL` and rejected for invalid bounds, minimum resolution, or aspect ratio.
+
+Coordinates are integer pixels in the EXIF-normalized source raster, origin top-left, right/bottom exclusive. Successful results return `200 image/jpeg` at the exact preset pixel dimensions. Response headers include `X-Processing-Mode`, `X-Photo-Width-Px`, and `X-Photo-Height-Px`. Automatic detection failures that need user action return `422 application/json` with crop status and warning codes. Detector absence returns `503`.
+
+The crop `422` body contains `code`, a human-readable `message`, processing `status`, `warnings`, and (for automatic detection) `detections`.
+
+Example:
+
+```powershell
+$request = '{"mode":"MANUAL","presetId":"35x45mm","manualCrop":{"x":240,"y":180,"width":700,"height":900}}'
+curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/crop --output crop.jpg
+```
+
+### `POST /api/v1/passport/layout`
+
+Consumes `multipart/form-data` with 1–25 repeated `photos` file parts (already cropped) and an optional JSON `request` part. With no request part, Phase 4 defaults are used. Optional fields override paper width/height, photo width/height, DPI, photos per row, horizontal/vertical spacing, top margin, minimum bottom margin, and minimum side margin. Millimeter settings use decimal numbers. DPI is limited to 600 and paper dimensions to 5000 mm; preset dimensions, row count, and margins are validated through the layout engine.
+
+Example:
+
+```powershell
+$request = '{"photosPerRow":5,"horizontalSpacingMm":3,"verticalSpacingMm":3}'
+curl.exe -F "photos=@crop-1.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/layout --output sheet.png
+```
+
+Success returns `200 image/png` containing the full-resolution sheet and headers `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. It never resizes tile images. Invalid or overflowing layouts return `422 application/json`.
+
+## Error contract
+
+API errors retain the foundation fields `timestamp`, numeric HTTP `status`, `code`, `title`, human-readable `detail`, and `path`, plus an `errors` array for safe field-validation details (`field`, `code`, `message`). Crop-processing results requiring manual action use the distinct 422 shape above. Errors do not echo submitted values, filenames, local paths, image bytes, stack traces, or model internals.
+
+| HTTP | Example codes | Meaning |
 | --- | --- | --- |
-| `GET /api/health` | Return `{ "status": "ok" }` when the API is running | Implemented |
-| `GET /api/tools` | List authoritative tool descriptors in `{ "tools": [...] }` | Implemented |
+| 400 | `VALIDATION_FAILED`, `CORRUPTED_IMAGE`, `MISSING_REQUEST_PART` | Invalid JSON/fields, malformed image, or missing multipart part |
+| 403 | `ORIGIN_NOT_ALLOWED`, `HOST_NOT_ALLOWED`, `CROSS_SITE_REQUEST` | Local API request protection rejected the request |
+| 413 | `REQUEST_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_DIMENSIONS_EXCEEDED`, `LAYOUT_INPUT_PIXELS_EXCEEDED`, `LAYOUT_OUTPUT_TOO_LARGE` | Encoded request/image, decoded bounds, aggregate tile pixels, or generated output cap exceeded |
+| 415 | `UNSUPPORTED_IMAGE_FORMAT` | Content is not supported JPEG or PNG |
+| 422 | `PHOTO_CAPACITY_EXCEEDED`, `INSUFFICIENT_SOURCE_RESOLUTION`, `MULTIPLE_FACES`, `NO_FACE_DETECTED`, `LOW_CONFIDENCE`, `INVALID_CROP_REGION` | Validly parsed request cannot produce the requested result without user action |
+| 503 | `MODEL_UNAVAILABLE` | Automatic detection has no configured local implementation/model |
+| 500 | `INTERNAL_ERROR` | Unexpected processing failure with generic detail |
 
-The Passport Photo Maker descriptor has `id`, `displayName`, `description`, `category`, `route`, and `availability`; its current availability is `COMING_SOON`.
+Detection/crop warning codes are `MANUAL_ADJUSTMENT_REQUIRED`, `MULTIPLE_FACES_REQUIRE_SELECTION`, `LOW_DETECTION_CONFIDENCE`, `FACE_TOO_SMALL`, `INSUFFICIENT_SOURCE_RESOLUTION`, `FACE_NEAR_IMAGE_BOUNDARY`, `INVALID_CROP_REGION`, and `ASPECT_RATIO_MISMATCH`.
 
-## Proposed future endpoints
+## Local API testing
 
-| Method and path | Purpose | Status |
-| --- | --- | --- |
-| `GET /api/v1/passport-photo/presets` | List supported photo-size presets | Proposed |
-| `POST /api/v1/passport-photo/preview` | Validate an image and return preview/crop guidance | Proposed; privacy and response size to define |
-| `POST /api/v1/passport-photo/sheet` | Compose an A4 sheet from a validated request | Proposed |
+Start the backend from `backend/` with Java 21 and `.\mvnw.cmd spring-boot:run`. Run the full MockMvc suite with `.\mvnw.cmd --batch-mode clean verify`. In this workspace the wrapper bootstrap did not start; installed Maven 3.9.12 with Java 21 was used instead. For browser requests, send the exact allowed `Origin` (`http://localhost:5173` by default); other origins, non-loopback Host values, and `Sec-Fetch-Site: cross-site` are rejected. Multipart limits are 20 MiB per file and 25 MiB per request; Tomcat request workers and queued accepts are bounded.
 
-No endpoint should be considered committed until request/response schemas, size limits, lifecycle, cancellation, and error semantics are reviewed. The preview and sheet operations may need a different flow to avoid repeating large uploads; do not introduce persistent storage without explicit review.
+## Limitations
 
-## Implemented error shape
-
-Application errors return JSON with `timestamp`, `status`, `code`, `title`, `detail`, and `path`. Unknown routes use `NOT_FOUND`; unsupported methods use `METHOD_NOT_ALLOWED`; unexpected exceptions use a generic `INTERNAL_ERROR` detail. Error payloads do not include stack traces or request data. Requests rejected by the Spring CORS layer may receive its plain `403 Invalid CORS request` response before controller error handling.
-
-## Future error contract considerations
-
-Consider whether to align future errors with RFC 9457 while retaining stable error codes and safe details. Do not echo submitted values when they can contain private data. Define field-level validation errors carefully and cap their count and size.
-
-## Open contract questions
-
-- How to protect a loopback API from hostile websites and DNS rebinding while keeping local setup understandable.
-- Whether large image processing is synchronous, cancellable, or uses short-lived in-memory job state.
-- Maximum request bytes, dimensions, decoded pixels, output dimensions, and response bytes.
-- Exact crop coordinate units and whether previews are encoded images or browser-renderable geometry.
-- Whether the frontend is served by Spring Boot in production or separately with an explicit allowlist.
+- The default runtime has no concrete face detector/model; detect and AUTO crop return `MODEL_UNAVAILABLE`. Tests use a deterministic mock detector for integration coverage.
+- No upload UI, async job API, cancellation, rate limiting, authentication, print endpoint, background-removal endpoint, or persistence is included.
+- Origin/Host validation and CORS are local protections, not a substitute for OS-level isolation or a fully designed per-session request capability.

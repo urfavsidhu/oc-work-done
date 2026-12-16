@@ -9,7 +9,7 @@
 - Renderer tests verify exact A4 and preview dimensions, white canvas margins, native-size photo placement, and rejection of mismatched photo images.
 - `A4PreviewDemoTest` writes a complete temporary sheet from generated vector illustrations; these are synthetic non-sensitive samples and are not treated as visual proof of passport-photo quality.
 - OpenCV/YuNet integration tests require a separately reviewed local model and should remain separate from deterministic geometry tests. No model or approved portrait fixture is checked in; detector performance/visual behavior is not yet verified.
-- HTTP upload protections, request limits, and endpoint behavior are not implemented and cannot yet be tested.
+- MockMvc tests cover multipart endpoints, valid and malformed images, mocked detection warnings/multiple faces, manual and automatic crop paths, layout PNG generation/overflow, response types, origin/host/fetch checks, and request size limits. They do not exercise real container temp-file cleanup. The production detector fallback is separately verified as `503 MODEL_UNAVAILABLE`.
 
 ## Frontend
 

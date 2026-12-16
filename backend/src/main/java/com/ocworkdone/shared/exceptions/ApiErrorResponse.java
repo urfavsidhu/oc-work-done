@@ -1,6 +1,7 @@
 package com.ocworkdone.shared.exceptions;
 
 import java.time.Instant;
+import java.util.List;
 
 public record ApiErrorResponse(
         Instant timestamp,
@@ -8,5 +9,7 @@ public record ApiErrorResponse(
         String code,
         String title,
         String detail,
-        String path) {
+        String path,
+        List<ApiErrorDetail> errors) {
+    public ApiErrorResponse { errors = List.copyOf(errors); }
 }

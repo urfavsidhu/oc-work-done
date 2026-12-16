@@ -21,7 +21,7 @@
 | Node type declarations | `@types/node` 24.10.0 | Vite configuration types. |
 | Prettier | 3.10.3 | `format` and `format:check` scripts. |
 
-`frontend/package-lock.json` pins the full npm dependency tree. Maven does not use a standard project lockfile; the Maven Wrapper pins the Maven distribution, and the Spring Boot parent POM pins the managed dependency graph. Runtime processing/model dependencies are not included in this phase.
+`frontend/package-lock.json` pins the full npm dependency tree. Maven does not use a standard project lockfile; the Maven Wrapper pins the Maven distribution, and the Spring Boot parent POM pins the managed dependency graph. Processing uses Java and Java2D; no OpenCV/ONNX runtime or face model is included.
 
 ## Install prerequisites on Windows
 
@@ -65,7 +65,7 @@ Open the local Vite address printed by the command, normally `http://localhost:5
 | `OC_WORK_DONE_DEV_ORIGIN` | `http://localhost:5173` | The single allowed browser origin in the `dev` profile. |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8080/api` | Frontend API base URL; set in `frontend/.env.local`. |
 
-CORS is limited to `/api/**`, `GET`/`OPTIONS`, and `Accept`/`Content-Type` headers, with credentials disabled. This is a development allowlist, not a complete defense against all local web threats; see [Privacy and Security](PRIVACY_AND_SECURITY.md). Do not set these origins to `*`.
+CORS is limited to `/api/**`, `GET`/`POST`/`OPTIONS`, and `Accept`/`Content-Type` headers, with credentials disabled. API requests also validate exact `Origin`, loopback `Host`, and cross-site Fetch Metadata. Multipart uploads are capped at 20 MiB per file and 25 MiB per request. These are local protections, not a complete defense against all local web threats; see [Privacy and Security](PRIVACY_AND_SECURITY.md). Do not set origins to `*`.
 
 ## Verification commands
 
@@ -90,6 +90,8 @@ npm.cmd run smoke:api
 
 Run `smoke:api` while the backend is running. Node loads `frontend/.env.local` when present; the script fetches the health and tools endpoints using `VITE_API_BASE_URL` and checks the development CORS response for `FRONTEND_ORIGIN` (default `http://localhost:5173`).
 
+The versioned multipart photo APIs are covered by MockMvc integration tests in `mvnw.cmd --batch-mode test`; request examples and validation details are in [API Contracts](API_CONTRACTS.md). The frontend smoke test checks health/tools only because it does not yet provide photo-upload controls.
+
 ## Current scope
 
-The dashboard, status indicator, tool registry, and Passport Photo route are presentation/API foundation only. The photo tool is marked `COMING_SOON`; no upload or processing API exists. OpenCV, ONNX Runtime, and model files are not part of the current dependency graph. No database, authentication, cloud services, or printing is set up.
+The dashboard, status indicator, tool registry, and Passport Photo route remain a UI foundation. The photo tool is marked `COMING_SOON`. Crop/layout APIs exist; automatic detection reports unavailable until a local face-detector model is configured. OpenCV, ONNX Runtime, and model files are not in the dependency graph. No database, authentication, cloud services, or printing is set up.

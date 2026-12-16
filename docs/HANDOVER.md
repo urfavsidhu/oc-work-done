@@ -2,45 +2,47 @@
 
 ## Product purpose
 
-OC Work Done is a local-first productivity toolbox. Passport Photo Maker is its first planned module; portrait processing is intended to remain on the user's computer.
+OC Work Done is a local-first productivity toolbox. Passport Photo Maker is its first planned tool; all photo processing is intended to stay on the user's computer.
 
 ## Current implementation status
 
-Phases 1–4 are complete for their scoped foundations. The backend includes bounded JPEG/PNG input with EXIF correction, preset-based crop geometry and manual validation, exact-size photo rendering, and a deterministic A4 layout/sheet/preview engine. The A4 renderer accepts only photos already rendered to the configured preset dimensions. There is no web upload or crop/sheet UI; Passport Photo Maker remains `COMING_SOON`. Automatic face detection, background removal, and printing are not implemented.
+Phases 1–5 provide the architecture/docs, Spring/React foundation, bounded crop engine, A4 layout/rendering engine, and versioned local REST APIs. Endpoints expose presets, face detection, automatic/manual crop, and A4 layout. There is no photo UI; the tool remains `COMING_SOON`. A concrete face detector is missing, so detection/AUTO crop return `MODEL_UNAVAILABLE`. Background removal and printing are absent.
 
-## Important architecture decisions
+## Important decisions and limits
 
-- Java 21 / Spring Boot modular monolith under `com.ocworkdone`; React/TypeScript remains presentation-only.
-- Crop and A4 layout math are separate pure Java services under `passport.domain` and `passport.layout`; Java2D rendering is isolated from the layout calculator.
-- Layout math uses millimeters. Every absolute pixel position is rounded independently with decimal `HALF_UP`; rounded output pixels do not assert exact physical print size.
-- The A4 engine never shrinks photos to fit. It rejects invalid geometry/capacity and validates the rounded raster placements.
-- YuNet was evaluated, but no concrete OpenCV native adapter/model was included because the candidate native package stalled during dependency resolution and no model was approved.
-- Synthetic generated sample previews are safe local artifacts; user photographs and model binaries are not checked in.
+- Java 21 / Spring Boot modular monolith under `com.ocworkdone`; React remains presentation-only.
+- HTTP controllers are adapters over `PassportPhotoApiService`, crop services, and layout engine; no image algorithms live in controllers.
+- Photo requests are multipart and bounded; successful crop/sheet outputs are binary JPEG/PNG, not Base64.
+- Local APIs bind to `127.0.0.1`, check Host/Origin/Fetch Metadata, and use exact-origin CORS. A per-session request capability remains an open security design item.
+- Multipart is 20 MiB/file and 25 MiB/request; decoded source and generated raster sizes are capped. No photo database or permanent file storage exists.
+- Automatic detection has no default implementation. YuNet was evaluated but no native dependency/model was shipped.
 
 ## Repository navigation
 
-- `backend/src/main/java/com/ocworkdone/passport/image/`: bounded decoder, image limits, normalized raster.
-- `backend/src/main/java/com/ocworkdone/passport/domain/`: photo preset, crop rectangle/calculator, statuses, framing rules.
-- `backend/src/main/java/com/ocworkdone/passport/face/`: replaceable detection API/value types.
-- `backend/src/main/java/com/ocworkdone/passport/layout/`: paper/config values, A4 calculator, placements, renderer, synthetic preview generator.
-- `backend/src/main/java/com/ocworkdone/passport/application/PhotoCropService.java`: crop orchestration and rendering.
-- `backend/src/test/java/com/ocworkdone/passport/`: deterministic image, crop, layout, and renderer tests.
-- `scripts/run-a4-preview.ps1`: Windows helper for generating synthetic A4 full/preview PNGs.
-- `backend/output/a4-preview/`: generated local preview artifacts (Git ignored).
-- `docs/IMAGE_PROCESSING.md`: image/crop/layout formulas, demo commands, limitations.
-- `docs/TESTING_STRATEGY.md` and `docs/TEST_REPORT.md`: verification plan and actual results.
+- `backend/src/main/java/com/ocworkdone/passport/api/`: versioned REST controller and DTOs.
+- `backend/src/main/java/com/ocworkdone/passport/application/PassportPhotoApiService.java`: HTTP use-case orchestration and DTO mapping.
+- `backend/src/main/java/com/ocworkdone/passport/image/`: bounded JPEG/PNG loading and EXIF orientation.
+- `backend/src/main/java/com/ocworkdone/passport/domain/` and `face/`: crop geometry and detector boundary.
+- `backend/src/main/java/com/ocworkdone/passport/layout/`: A4 calculator and renderer.
+- `backend/src/main/java/com/ocworkdone/config/LocalApiSecurityFilter.java`: loopback host/origin request checks.
+- `backend/src/test/java/com/ocworkdone/passport/api/`: MockMvc photo API tests.
+- `docs/API_CONTRACTS.md`: exact multipart, JSON, response, error, and test contracts.
+- `docs/PRIVACY_AND_SECURITY.md`: data lifecycle and local threat model.
+- `docs/TEST_REPORT.md`: executed checks by phase.
 
 ## Build and test
 
-Use Java 21. Standard Windows command from `backend/` is `.\mvnw.cmd --batch-mode clean verify`. In this environment the wrapper bootstrap fails before starting Maven; direct Maven 3.9.12 with explicit Java 21 passed the 33-test suite. Generate synthetic A4 sheets with `.\scripts\run-a4-preview.ps1`; it refuses to overwrite an existing output directory. See IMAGE_PROCESSING.md.
+Use Java 21. Standard Windows command from `backend/` is `.\mvnw.cmd --batch-mode clean verify`. The wrapper bootstrap fails in this environment before launching Maven; direct Maven 3.9.12 with explicit Java 21 is used as a workaround. Full `clean verify` passed (44 tests). Restricted system-temp cleanup required demo tests to write under ignored `backend/target/test-output`. API request examples and allowed-origin testing steps are in API_CONTRACTS.md.
 
-## Known issues
+## Known issues and next task
 
-- No concrete face detector adapter or YuNet ONNX file; automatic detection and CPU performance are unverified.
-- Crop framing defaults are initial heuristics and need approved visual evaluation.
-- A4 previews use synthetic illustrations and validate raster geometry; they are not a print workflow or jurisdiction-specific photo compliance check.
-- No upload, preview UI, or upload-specific local API protections exist.
-- Python prototype remains unavailable.
+- No face-detector adapter/model; detection works only with a configured implementation.
+- No user-facing upload/crop/layout workflow.
+- Host/Origin and CORS protections are not full authentication; per-session request capability remains undecided.
+- Embedded-container request-limit and temp-cleanup tests are not included; current integration tests use MockMvc.
+- No visual portrait quality or jurisdiction-specific compliance review.
+
+Next, select and verify a local detector/model and test security/size limits through a real embedded server. Then scope the frontend upload flow separately. Do not add background removal or printing without a separate approved phase.
 
 ## Completed phases
 
@@ -48,14 +50,4 @@ Use Java 21. Standard Windows command from `backend/` is `.\mvnw.cmd --batch-mod
 - Phase 2 — Full-Stack Foundation.
 - Phase 3 — Crop Engine Foundation.
 - Phase 4 — A4 Photo Layout Engine.
-
-## Next recommended task
-
-Resolve the Phase 3 detector/model decision and review crop framing with approved portraits. Then plan the local upload API and frontend flow as its own phase. Do not implement printing or background removal without an approved phase.
-
-## Outstanding decisions
-
-- Whether/how to ship separately licensed YuNet weights and which native platforms to support.
-- Jurisdiction-specific crop framing profiles.
-- Upload API host/origin capability defense, request limits, cancellation, and response format.
-- Any future print workflow, calibration, and paper handling.
+- Phase 5 — REST API Integration.

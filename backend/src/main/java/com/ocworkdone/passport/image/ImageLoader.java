@@ -16,39 +16,39 @@ public final class ImageLoader {
     public LoadedImage load(InputStream source) {
         byte[] bytes;
         try { bytes = readBounded(source, limits.maximumEncodedBytes()); }
-        catch (IOException ex) { throw new ImageValidationException("Unable to read image data"); }
+        catch (IOException ex) { throw new ImageValidationException("INVALID_IMAGE", "Unable to read image data"); }
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             if (input == null) throw new ImageValidationException("Image data is empty or unsupported");
             Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) throw new ImageValidationException("Only JPEG and PNG images are supported");
+            if (!readers.hasNext()) throw new ImageValidationException("UNSUPPORTED_IMAGE_FORMAT", "Only JPEG and PNG images are supported");
             ImageReader reader = readers.next();
             try {
                 reader.setInput(input, true, true);
                 String format = reader.getFormatName().toLowerCase(java.util.Locale.ROOT);
                 if (!format.equals("jpeg") && !format.equals("jpg") && !format.equals("png"))
-                    throw new ImageValidationException("Only JPEG and PNG images are supported");
+                    throw new ImageValidationException("UNSUPPORTED_IMAGE_FORMAT", "Only JPEG and PNG images are supported");
                 int width = reader.getWidth(0), height = reader.getHeight(0);
                 if (width < 1 || height < 1 || width > limits.maximumWidth() || height > limits.maximumHeight()
                         || (long) width * height > limits.maximumPixels())
-                    throw new ImageValidationException("Image dimensions exceed the configured limits");
+                    throw new ImageValidationException("IMAGE_DIMENSIONS_EXCEEDED", "Image dimensions exceed the configured limits");
                 BufferedImage decoded = reader.read(0);
-                if (decoded == null) throw new ImageValidationException("Image data is corrupted or incomplete");
+                if (decoded == null) throw new ImageValidationException("CORRUPTED_IMAGE", "Image data is corrupted or incomplete");
                 BufferedImage rgb = orientAndNormalize(decoded, exifOrientation(bytes));
                 return new LoadedImage(rgb, format.equals("jpg") ? "jpeg" : format);
             } catch (IOException | RuntimeException ex) {
                 if (ex instanceof ImageValidationException validation) throw validation;
-                throw new ImageValidationException("Image data is corrupted or cannot be decoded");
+                throw new ImageValidationException("CORRUPTED_IMAGE", "Image data is corrupted or cannot be decoded");
             } finally { reader.dispose(); }
-        } catch (IOException ex) { throw new ImageValidationException("Image data is corrupted or cannot be decoded"); }
+        } catch (IOException ex) { throw new ImageValidationException("CORRUPTED_IMAGE", "Image data is corrupted or cannot be decoded"); }
     }
 
     private static byte[] readBounded(InputStream source, long limit) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; long count = 0;
         for (int read; (read = source.read(buffer)) != -1;) {
-            count += read; if (count > limit) throw new ImageValidationException("Image file exceeds the configured byte limit");
+            count += read; if (count > limit) throw new ImageValidationException("IMAGE_TOO_LARGE", "Image file exceeds the configured byte limit");
             output.write(buffer, 0, read);
         }
-        if (count == 0) throw new ImageValidationException("Image data is empty or unsupported");
+        if (count == 0) throw new ImageValidationException("UNSUPPORTED_IMAGE_FORMAT", "Image data is empty or unsupported");
         return output.toByteArray();
     }
 

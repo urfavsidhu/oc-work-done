@@ -2,7 +2,7 @@
 
 ## Status and goals
 
-The modular monolith direction is established. Phase 2 implements the Spring Boot application shell, health/tools endpoints, local binding, development CORS, and React dashboard shell. Phase 3 adds a framework-independent crop engine and image decoding foundation. The HTTP and frontend photo workflow remain unimplemented. The design favors a beginner-readable modular monolith, local processing, feature ownership, and replaceable image engines without a dynamic plugin loader.
+The modular monolith direction is established. Phases 2–4 implement the Spring Boot shell, React dashboard, bounded crop engine, and A4 layout engine. Phase 5 exposes the backend processing services through versioned multipart REST endpoints; the frontend photo workflow remains unimplemented. The design favors local processing, feature ownership, and replaceable image engines without a dynamic plugin loader.
 
 ## Runtime shape
 
@@ -19,10 +19,10 @@ Spring Boot adapter (loopback only)
        ├─ framework-independent Java processing services
        ├─ replaceable face detection port → OpenCV implementation (planned)
        ├─ replaceable background removal port → local ONNX implementation (planned)
-       └─ independent A4 layout engine (planned)
+       └─ independent A4 layout engine and renderer
 ```
 
-**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; and Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview. There is no concrete face detection adapter or photo HTTP workflow. Host/origin protections beyond development CORS and upload request protections remain unimplemented.
+**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview; and Phase 5 preset/detect/crop/layout REST endpoints with DTO validation, binary output, request limits, and loopback-origin checks. There is no concrete face detection adapter or photo UI; automatic detection returns an explicit unavailable-model error. A per-session request capability remains unimplemented.
 
 The browser handles presentation and user interaction. Spring Boot exposes REST endpoints, validates requests, coordinates feature services, and serializes responses. Core rules and image transformations belong in plain Java services and value types, not controllers or React components. The A4 layout engine is independent of face detection and background removal.
 

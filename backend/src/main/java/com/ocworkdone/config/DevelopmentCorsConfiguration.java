@@ -19,7 +19,7 @@ public class DevelopmentCorsConfiguration {
             public void addCorsMappings(CorsRegistry registry) {
                 registry.addMapping("/api/**")
                         .allowedOrigins(allowedOrigin)
-                        .allowedMethods("GET", "OPTIONS")
+                        .allowedMethods("GET", "POST", "OPTIONS")
                         .allowedHeaders("Accept", "Content-Type")
                         .allowCredentials(false)
                         .maxAge(3600);

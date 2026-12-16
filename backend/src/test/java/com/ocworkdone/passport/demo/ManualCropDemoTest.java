@@ -1,17 +1,17 @@
 package com.ocworkdone.passport.demo;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ManualCropDemoTest {
-    @TempDir Path directory;
-
     @Test void demoWritesExactSizedOutputFromSyntheticNonSensitivePng() throws Exception {
+        Path directory=Files.createDirectories(Path.of("target", "test-output", UUID.randomUUID().toString()));
         Path input=directory.resolve("synthetic.png"), output=directory.resolve("result.jpg");
         BufferedImage synthetic=new BufferedImage(1200,1600,BufferedImage.TYPE_INT_RGB);
         Graphics2D graphics=synthetic.createGraphics();

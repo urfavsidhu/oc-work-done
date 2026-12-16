@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, crop-engine foundation, and deterministic A4 sheet layout/rendering engine. The Passport Photo Maker remains **coming soon**: there is no upload endpoint or crop/sheet UI, concrete face detector, or background removal.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, crop engine, deterministic A4 layout renderer, and versioned local processing APIs. The Passport Photo Maker remains **coming soon** in the UI: no crop/sheet UI or concrete face detector/background removal is available.
 
 ## Stack
 
@@ -42,7 +42,7 @@ Open the Vite URL shown in the terminal (normally `http://localhost:5173`). `npm
 - `GET http://127.0.0.1:8080/api/health` — local backend health.
 - `GET http://127.0.0.1:8080/api/tools` — authoritative tool metadata; Passport Photo Maker currently reports `COMING_SOON`.
 
-The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default. Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
+The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default. Photo APIs are `GET /api/v1/passport/presets` and multipart `POST /detect`, `/crop`, and `/layout`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
 
 ## Verification commands
 
@@ -68,4 +68,4 @@ Generate full-resolution and preview A4 sheets with synthetic illustrated portra
 
 ## Scope and privacy
 
-No photos are accepted through the web application. The standalone Java crop demo reads local files. No database, authentication, cloud processing, or printing is included. Photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).
+The local API accepts multipart photos and processes them in memory/request-scoped temporary storage. No database, remote processing, or printing is included. Automatic detection returns `MODEL_UNAVAILABLE` until a local detector is configured. Photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).

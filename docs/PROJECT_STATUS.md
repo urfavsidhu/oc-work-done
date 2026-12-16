@@ -1,26 +1,28 @@
 # Project Status
 
-**Current phase:** Phase 4 — A4 Photo Layout Engine (implemented and verified)
+**Current phase:** Phase 5 — REST API Integration (implemented and verified)
 
 ## Implemented
 
-- Phase 2 local Spring Boot/React application foundation.
-- Phase 3 bounded JPEG/PNG decoder, EXIF orientation correction, immutable photo preset, pure crop calculator, manual crop validation, exact-size crop rendering, and replaceable face detector boundary.
-- Phase 4 millimeter-based A4 layout calculator, capacity validation, actual-row centering, independent absolute-position pixel rounding, clipping/overlap checks, Java2D white sheet renderer, and proportional preview renderer.
-- Default sheet layout: 210 × 297 mm, five 35 × 45 mm photos per row, 3 mm gaps, 10 mm top/minimum bottom, and 5 mm minimum sides. Maximum configured capacity is 25; complete rows are 187 mm wide and centered at 11.5 mm each side.
-- Synthetic preview artifacts generated at `backend/output/a4-preview/a4-sheet-full.png` (2480 × 3508) and `a4-sheet-preview.png` (1240 × 1754). These are ignored local artifacts, not personal photos or committed fixtures.
+- Java 21/Spring Boot local API foundation, React dashboard shell, crop/image engine, and deterministic A4 layout renderer.
+- Versioned endpoints: `GET /api/v1/passport/presets`, `POST /detect`, `/crop`, and `/layout`; existing health/tools endpoints remain.
+- Validated DTOs, structured detection/crop results, safe error responses, JPEG/PNG binary responses, and request/decoded/output limits.
+- Loopback Host, exact Origin, and cross-site Fetch Metadata checks; POST CORS restricted to the configured frontend origin.
+- Request-scoped in-memory processing; no persistent photo storage.
+- MockMvc integration tests for manual/automatic crop, detection states, layout, overflow, content types, invalid/oversized images, and local request protections.
 
 ## Not implemented / limitations
 
-- No photo upload endpoint or sheet UI; Passport Photo Maker remains `COMING_SOON`.
-- No concrete YuNet/OpenCV face detector, model file, background removal, or printing.
-- Synthetic preview demonstrates layout only. No approved portrait samples or jurisdiction-specific visual review were available.
-- Python prototype source remains unavailable.
+- No concrete YuNet/OpenCV face detector or model. Production `/detect` and AUTO `/crop` return `503 MODEL_UNAVAILABLE`; integration tests use a deterministic mock detector.
+- Passport Photo Maker remains `COMING_SOON` because no upload UI exists.
+- Background removal and printing are not implemented.
+- Per-session API capability and real embedded-container multipart cleanup verification remain open.
+- No Python prototype source or approved portrait samples were found; no photo visual-quality claim is made.
 
 ## Verification
 
-Java 21.0.12.1 with Maven 3.9.12: `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` passed 33 tests (0 failures/errors/skips). Synthetic A4 artifacts were generated and inspected. Maven Wrapper bootstrap still fails in this environment before launching with a PowerShell null-array error; direct Maven was used. See `TEST_REPORT.md`.
+Backend `verify` passed: 44 tests, 0 failures, 0 errors, 0 skipped, on Java 21 with Maven 3.9.12. Demo tests write to ignored workspace-local `backend/target/test-output` because restricted system-temp cleanup failed in this environment. Maven Wrapper bootstrap failed before launch; direct Maven was used. See `TEST_REPORT.md`.
 
 ## Next recommended task
 
-Resolve the Phase 3 local face-detection adapter/model decision and review crop framing against approved sample images before scoping the upload API and frontend flow. Printing and background removal remain separate future work.
+Resolve local detector/model integration and inspect API security with real embedded-container tests before implementing the frontend photo workflow. Keep background removal and printing in separate approved phases.

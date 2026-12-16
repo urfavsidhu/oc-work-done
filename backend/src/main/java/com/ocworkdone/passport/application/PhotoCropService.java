@@ -17,8 +17,14 @@ public final class PhotoCropService {
         this.loader=loader; this.detector=detector; this.calculator=calculator;
     }
     public CropResult detectCrop(LoadedImage image, PhotoPreset preset, Integer selectedFaceIndex) {
-        FaceDetectionResult result=detector.detect(image.image());
-        return calculator.calculate(image.image().getWidth(),image.image().getHeight(),result,preset,selectedFaceIndex);
+        return calculateCrop(image, detectFaces(image), preset, selectedFaceIndex);
+    }
+    public FaceDetectionResult detectFaces(LoadedImage image) { return detector.detect(image.image()); }
+    public CropResult calculateCrop(LoadedImage image, FaceDetectionResult detection, PhotoPreset preset, Integer selectedFaceIndex) {
+        return calculator.calculate(image.image().getWidth(),image.image().getHeight(),detection,preset,selectedFaceIndex);
+    }
+    public CropResult validateManualCrop(LoadedImage image, CropRectangle crop, PhotoPreset preset) {
+        return calculator.validateManual(crop,image.image().getWidth(),image.image().getHeight(),preset);
     }
     public BufferedImage render(BufferedImage source, CropRectangle crop, PhotoPreset preset) {
         if (!crop.fitsWithin(source.getWidth(),source.getHeight())) throw new IllegalArgumentException("Crop must fit within the normalized source image");

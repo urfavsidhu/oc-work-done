@@ -2,33 +2,29 @@
 
 ## Requirements
 
-Portrait photographs can contain sensitive personal data. The product is intended to process them locally on the user's computer. It must not upload photos to external servers, analytics, cloud storage, or remote AI services. Do not add persistent storage without explicit approval. Prefer in-memory operations with bounded resources and safe temporary-file cleanup if files are unavoidable.
+Portrait photographs can contain sensitive personal data. Processing is local to the user's computer. Photos are not sent to external servers, analytics, cloud storage, or remote AI services. The application has no persistent photo store and does not log image contents, request bodies, filenames, personal information, or sensitive metadata.
 
-Do not log image contents, raw request bodies, filenames, personal information, or sensitive metadata. Avoid diagnostic traces that serialize request objects containing uploads. Minimize metadata in output files.
+## Local API boundary
 
-## Local web threat model
+The server binds to `127.0.0.1`. A servlet filter checks API `Host` and `Origin` before multipart parsing: Host must be `localhost` or `127.0.0.1`; a supplied Origin must exactly match the configured `OC_WORK_DONE_DEV_ORIGIN`; `Sec-Fetch-Site: cross-site` is rejected. Origin-less local command-line clients are supported. CORS allows only the configured origin and the API's read/write methods, without credentials.
 
-Loopback binding reduces network exposure but does not by itself protect a local service from a malicious website. CORS is not an authentication mechanism and is not a complete defense against DNS rebinding or all browser request patterns. Phase 2 binds the API to `127.0.0.1` and configures an exact-origin development CORS allowlist; these controls are a foundation only, and Host/Origin validation plus a future upload request capability/CSRF design remain open.
+These controls reduce browser-based cross-origin risk but do not provide authentication or fully prevent DNS rebinding. A per-session request capability/CSRF mechanism and deployment threat review remain open.
 
-Future implementation must:
+## Request limits and data lifecycle
 
-- Bind only to loopback addresses; never default to `0.0.0.0` or a LAN interface.
-- Validate `Host` and `Origin` for browser-facing requests and allow only exact expected origins.
-- Use same-origin serving or a narrowly configured development proxy where practical.
-- Define a CSRF/request capability strategy for uploads and state-changing endpoints, with a safe bootstrap and lifecycle. This remains an unresolved design item.
-- Reject unexpected content types and oversized requests before expensive decoding.
-- Validate actual decoded format, dimensions, pixel count, and resource use; do not trust client validation.
-- Return non-sensitive error details and avoid exposing filesystem paths, stack traces, or model internals.
-- Keep dependencies and local models pinned, reviewed, and licensed for offline use.
+- Spring multipart maximum: 20 MiB per file and 25 MiB per request. Tomcat request workers, connections, and queued accepts are capped in the application configuration.
+- Spring may use a temporary file above its 1 MiB memory threshold; the multipart resolver owns and removes request temp files after handling. Application code does not copy uploads into persistent locations.
+- Decoded images are limited to 8000 × 8000 and 40 million pixels. JPEG/PNG format is identified from content.
+- Layout accepts at most 25 photos, caps decoded tile pixels cumulatively, sheet raster size at 20 million pixels, and encoded PNG response size at 32 MiB.
+- Processing is synchronous. Image/raster references are flushed/released after response generation; cancellation is not implemented.
+- Generated crops and sheets are binary responses with `Cache-Control: no-store`; the server does not retain outputs.
 
-## Data lifecycle
+## Errors and logging
 
-The target lifecycle is request-scoped processing with prompt release of byte buffers and image objects. If temporary files are necessary, use restrictive permissions, non-predictable names, bounded storage, and cleanup on success, failure, and cancellation. Do not retain originals or results without an explicit opt-in requirement and documented retention behavior.
+Errors do not echo input values, image names, filesystem paths, stack traces, pixels, or model internals. Multipart DTOs and file objects are not logged. Unexpected processing exceptions return a generic `INTERNAL_ERROR` response.
 
-## Offline operation
+## Verification and limitations
 
-After Java/Node dependencies, native libraries, and model files have been installed, runtime image processing should not require internet. Installation-time downloads and update behavior need separate documentation. A PWA can cache the frontend, but it does not replace the local Java processing backend.
+MockMvc integration tests cover hostile Origin/Host and cross-site Fetch Metadata, oversized image bytes, malformed content, field validation, and response types. Spring/Tomcat container parsing limits and cleanup behavior rely on framework behavior and were not independently tested at the servlet-container level. No security certification is implied.
 
-## Verification
-
-Security behavior is unverified until implementation exists and tests exercise hostile origins, host validation, upload limits, malformed images, resource exhaustion boundaries, error redaction, and cleanup. No security certification is implied by this design document.
+YuNet and OpenCV native files are not included; no remote inference is used. After dependencies and any reviewed local model are installed, runtime processing should not require internet. A PWA would not replace the local Java backend.

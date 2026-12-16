@@ -8,9 +8,21 @@ spring:
       add-mappings: false
   main:
     banner-mode: off
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+      file-size-threshold: 1MB
 server:
   address: 127.0.0.1
   port: ${OC_WORK_DONE_API_PORT:8080}
+  tomcat:
+    max-swallow-size: 25MB
+    threads:
+      max: 16
+      min-spare: 2
+    max-connections: 64
+    accept-count: 16
   error:
     include-message: never
     include-stacktrace: never

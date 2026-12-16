@@ -55,3 +55,12 @@ No crop engine or image-processing service was built or tested in Phase 2.
 - **Standalone image output demo:** Passed with a generated synthetic PNG (not a person/photo); it wrote a temporary JPEG and re-read it as exactly 413 Ã— 531 pixels. No user photograph was generated or reviewed.
 - **Frontend checks:** Not rerun; no frontend source changed.
 - **Warnings:** Existing Mockito dynamic-agent warning remains during Spring API tests.
+## Phase 5 — REST API Integration
+
+- **Backend clean verification:** `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` passed on Java 21.0.12.1 / Maven 3.9.12: 44 tests, 0 failures, 0 errors, 0 skipped; packaged the Spring Boot JAR.
+- **API tests:** 11 integration tests across detector-unavailable fallback and MockMvc endpoint coverage. Tests exercised presets, valid JPEG/PNG input, invalid/corrupt/unsupported input, manual crop, automatic crop through a deterministic mock, no/low/multiple face states and selection, layout PNG generation, overflow, validation, error payloads, Origin/Host/Fetch Metadata restrictions, and upload limits.
+- **Production detection:** Unavailable. No model or native inference library is shipped; the runtime fallback returns `503 MODEL_UNAVAILABLE`. Mock detector tests verify API adaptation only, not inference quality.
+- **Security boundary:** Local API checks and MockMvc request-size cases passed. Real embedded-server validation of multipart temporary-file cleanup was not run; no permanent application photo storage exists.
+- **Environment:** `mvnw.cmd` bootstrap failed before Maven launch with the existing PowerShell null-array error. Installed Maven 3.9.12 was used. System-temp cleanup failed under workspace restrictions, so two demo tests now write synthetic artifacts under ignored `backend/target/test-output`. Dependency-cache/build access required the managed elevated runner.
+- **Frontend:** Not changed or rerun; no photo UI was part of Phase 5.
+- **Visual quality:** Not evaluated with portraits; no approved sample photos were available.

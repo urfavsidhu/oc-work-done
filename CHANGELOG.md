@@ -10,3 +10,4 @@ Notable repository changes are recorded here. No application releases have been 
 - Added the Java 21 / Spring Boot API foundation, local health and tools endpoints, typed tool metadata, and standardized API errors.
 - Added the React/TypeScript/Vite/Tailwind dashboard shell, routes, backend status, centralized API client, and frontend lockfile.
 - Added Windows setup instructions and verified backend/frontend build, test, and API smoke checks. Passport Photo processing remains unimplemented.
+- Added versioned Passport Photo REST endpoints for presets, detection, automatic/manual crop, and A4 layout; added safe DTO/error contracts, local request checks, size limits, and MockMvc integration coverage.
