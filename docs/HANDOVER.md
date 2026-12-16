@@ -2,50 +2,56 @@
 
 ## Product purpose
 
-OC Work Done is a local-first responsive productivity toolbox. Its first planned tool is Passport Photo Maker. The tagline is “Everyday tasks. One click away.”
+OC Work Done is a local-first productivity toolbox. Passport Photo Maker is its first planned module; portrait processing is intended to remain on the user's computer.
 
 ## Current implementation status
 
-Phase 2 full-stack foundation is implemented and verified. The Java/Spring API shell and React/TypeScript shell run locally. Passport Photo Maker is deliberately reported as `COMING_SOON`; no photo processing capability exists.
+Phases 1–3 have been completed. Phase 3 provides bounded JPEG/PNG input decoding with EXIF orientation, configurable photo presets, a pure crop calculator, manual crop validation, a replaceable face detection contract, and exact-size crop rendering. There is no HTTP photo route or finished UI; Passport Photo Maker remains `COMING_SOON`. Background removal, A4 layout, and printing are absent.
 
-## Important architecture and decisions
+## Important architecture decisions
 
-- Java 21 / Spring Boot 3.5.16 backend, React 19.3.1 / TypeScript 5.9.3 frontend.
-- Modular monolith with backend namespace `com.ocworkdone`; code is organized by feature.
-- Maven Wrapper 3.3.4 pins Maven 3.9.12. Spring Boot's parent POM manages backend dependency versions.
-- npm direct dependencies are exact-pinned and transitive dependencies are locked in `frontend/package-lock.json`.
-- Static backend tool registry is authoritative; typed frontend registry maps known IDs to UI routes/components. There is no dynamic plugin loader.
-- Backend binds to `127.0.0.1`; dev CORS has one exact allowed origin, configurable by environment.
-- Shared API error JSON avoids exposing stack traces or request content.
-- No database, authentication, remote image processing, photo uploads, printing, OpenCV, or ONNX model is included.
-- Six initial ADRs in `docs/adr/` document architectural direction, not implemented photo processing.
+- Java 21 / Spring Boot modular monolith under `com.ocworkdone`; React/TypeScript remains presentation-only.
+- Crop framing consumes detection results but has no OpenCV dependency.
+- `FaceDetector` is a replaceable boundary. YuNet was evaluated, but no concrete native adapter/model was included because the candidate multi-platform native package stalled during dependency resolution and no model was approved.
+- Millimeters define preset geometry. Raster conversion is decimal HALF_UP; rounded dimensions do not assert exact physical print size.
+- User images and model binaries are not checked into the repository.
 
 ## Repository navigation
 
-- `AGENTS.md`: permanent project workflow and privacy rules.
-- `backend/`: Maven/Spring application. Start at `src/main/java/com/ocworkdone/application/OcWorkDoneApplication.java`.
-- `frontend/`: Vite application. Routes are in `src/app/App.tsx`; API client in `src/api/client.ts`; typed UI registry in `src/features/dashboard/toolUiRegistry.ts`.
-- `scripts/verify-local-api.mjs`: Node smoke check for the live local API and configured dev origin.
-- `docs/PRODUCT_REQUIREMENTS.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACTS.md`: requirements, boundaries, and current API behavior.
-- `docs/DEVELOPMENT_SETUP.md`: versions and verified Windows setup commands.
-- `docs/TESTING_STRATEGY.md`, `docs/TEST_REPORT.md`, `docs/PROJECT_STATUS.md`, `docs/KNOWN_ISSUES.md`: verification and current state.
-- `docs/tools/passport/`, `reference/`, `test-fixtures/`: tool docs and safe reference/fixture locations.
+- `backend/src/main/java/com/ocworkdone/passport/image/`: bounded decoder, image limits, normalized raster.
+- `backend/src/main/java/com/ocworkdone/passport/domain/`: preset, crop rectangle/calculator, statuses, framing rules.
+- `backend/src/main/java/com/ocworkdone/passport/face/`: replaceable detection API and value types.
+- `backend/src/main/java/com/ocworkdone/passport/application/PhotoCropService.java`: orchestration and exact-size render.
+- `backend/src/test/java/com/ocworkdone/passport/`: deterministic crop, input adapter, rendering tests.
+- `backend/src/main/java/com/ocworkdone/passport/demo/ManualCropDemo.java` and `scripts/run-crop-demo.ps1`: frontend-independent crop output.
+- `docs/IMAGE_PROCESSING.md`: formats, coordinate contract, YuNet evaluation, limits, known gaps.
+- `docs/TESTING_STRATEGY.md` and `docs/TEST_REPORT.md`: verification plan and results.
+- `docs/PRIVACY_AND_SECURITY.md`: local-data and web threat boundaries.
 
-## Build and test instructions
+## Build and test
 
-Follow [Development Setup](DEVELOPMENT_SETUP.md). In brief, use Java 21, `backend\mvnw.cmd clean verify`, and Node 24+ with `npm.cmd ci`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build`, and `npm.cmd run smoke:api`. Run the smoke check while the backend is running.
+Use Java 21. Standard Windows command from `backend/` is `.\mvnw.cmd --batch-mode clean verify`. In this environment, the wrapper bootstrap fails before starting Maven; direct Maven 3.9.12 with explicit Java 21 passed instead (22 tests). The manual demo accepts input/output plus source-pixel crop x/y/width/height; its synthetic-input test passed. See IMAGE_PROCESSING.md.
 
-Latest results are recorded in [Test Report](TEST_REPORT.md). Backend test logs include a Mockito dynamic-agent warning from the test dependency; all 5 tests passed.
+## Known issues
 
-## Known issues and outstanding decisions
-
-See [Known Issues](KNOWN_ISSUES.md). Key items: prototype unavailable; no photo-processing feature; no complete defense against malicious websites targeting loopback; and image limits/model/crop/layout rules remain undecided.
+- No concrete face detector adapter or YuNet ONNX file is installed; automatic detection has not been smoke-tested.
+- OpenCV native runtime requirements and CPU performance need evaluation after selecting a distribution.
+- Crop framing defaults are initial heuristics and require approved visual review.
+- No upload, progress/cancellation, preview UI, or upload-specific local API protections exist.
+- Python prototype remains unavailable.
 
 ## Completed phases
 
 - Phase 1 — Architecture and Documentation.
 - Phase 2 — Full-Stack Foundation.
+- Phase 3 — Crop Engine Foundation.
 
 ## Current phase and next recommended task
 
-Phase 2 is complete. Wait for the next phase prompt. A reasonable next step is to specify and implement safe image input validation/decoding before crop processing. Do not add the crop engine without its own approved phase.
+Phase 3 crop foundation is implemented and deterministic tests pass, with detector integration and visual review blockers described above. Next, select and verify a native OpenCV Java distribution/model, add detection integration tests, and review crops visually with approved sample images. Scope upload API and UI as a separate phase.
+
+## Outstanding decisions
+
+- Whether and how to ship separately licensed YuNet weights, and which native platforms to support.
+- Jurisdiction-specific framing profiles and confidence/manual-only behavior.
+- Upload API host/origin capability defense, limits, cancellation, and response format.

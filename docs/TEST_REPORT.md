@@ -26,4 +26,17 @@ For Phase 1, no application test or build was run. Future implementation phases 
 - **Environment:** `npm.cmd` was used because PowerShell blocked `npm.ps1`. Registry downloads required elevated network access.
 - **Warnings:** Mockito reported dynamic Java-agent loading during tests. Tests still passed.
 
-No crop engine or image-processing service was built or tested.
+No crop engine or image-processing service was built or tested in Phase 2.
+
+## Phase 3 — Crop Engine Foundation
+
+- **Backend clean verification:** Passed using Java 21.0.12.1 and installed Maven 3.9.12: `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` (executed from `backend/`). Maven Wrapper bootstrap itself failed before launch in this environment with a PowerShell `Cannot index into a null array` error; direct Maven was used for verification.
+- **Backend tests:** Passed: 22 tests, 0 failures, 0 errors, 0 skipped. Includes 5 foundation API tests, 9 deterministic crop/preset/manual-crop geometry tests, 6 synthetic image validation/EXIF tests, 1 exact-output rendering test, and 1 standalone demo test.
+- **Preset/output dimensions:** Automated assertion passed for default 35 × 45 mm at 300 DPI → 413 × 531 px; configurable square preset geometry also passed.
+- **Image loading:** Synthetic content tested PNG decode, invalid/corrupt data, encoded-byte limit, decoded-pixel limit, RGB normalization, and JPEG EXIF orientation 6.
+- **Crop geometry:** Synthetic boxes tested portrait/full-body/landscape inputs, several resolutions, four image boundaries, no face, multiple faces and explicit selection, low confidence, tiny face, insufficient source resolution, invalid manual coordinates/aspect, and valid manual crop.
+- **Visual quality:** Not reviewed. No approved non-sensitive portrait samples were available. Automated geometry passing does not establish visual suitability.
+- **Face detector integration:** Not run. YuNet/OpenCV API, model capability, and MIT license were researched, but the selected JVM native artifact stalled at approximately 36 MB during resolution; it was removed. No model was downloaded or committed. Concrete detection and CPU performance remain blockers.
+- **Standalone image output demo:** Passed with a generated synthetic PNG (not a person/photo); it wrote a temporary JPEG and re-read it as exactly 413 × 531 pixels. No user photograph was generated or reviewed.
+- **Frontend checks:** Not rerun; no frontend source changed.
+- **Warnings:** Existing Mockito dynamic-agent warning remains during Spring API tests.

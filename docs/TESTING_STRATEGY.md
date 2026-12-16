@@ -1,27 +1,27 @@
 # Testing Strategy
 
-## Status
+## Backend
 
-No production code, build manifests, test frameworks, or test fixtures exist yet. No tests were run in Phase 1. The strategy below is planned.
+- Pure unit tests cover preset rounding, crop framing with synthetic face boxes, resolution variation, landscape/full-body sources, boundary refusal, face failure states, multiple-face selection, and manual crop bounds/aspect/resolution.
+- Image adapter tests generate synthetic PNG/JPEG content in memory and cover format rejection, corruption, byte/pixel limits, RGB normalization, and EXIF orientation.
+- Service tests verify exact rendered pixel dimensions.
+- OpenCV/YuNet integration tests require a separately reviewed local model and should remain separate from deterministic geometry tests. No model or approved portrait fixture is checked in; detector performance/visual behavior is not yet verified.
+- HTTP upload protections, request limits, and endpoint behavior are not implemented and cannot yet be tested.
 
-## Backend (planned)
+## Frontend
 
-- Unit tests for framework-independent domain rules, crop validation, unit conversion, row centering, and layout fit.
-- Adapter tests for image decoding, EXIF orientation, format validation, and processing engine boundaries.
-- Spring integration tests for request validation, response/error contracts, tool metadata, origin protections, and upload limits.
-- Security/resource tests for oversized bytes, excessive decoded pixels, malformed formats, cancellation, cleanup, and redacted errors.
-- Deterministic synthetic or approved non-sensitive test images only.
+The existing shell checks remain lint, TypeScript, formatting, and production build. Crop UI tests are deferred until that UI is approved and implemented.
 
-## Frontend (planned)
+## Commands
 
-- Type-check, lint, and unit tests for typed tool registry, routing, API error handling, and crop interaction.
-- Component/accessibility tests for dashboard and tool UI.
-- Browser integration tests for local API interaction, upload errors, and responsive preview behavior, without external services.
+From `backend/` on Windows with Java 21:
 
-## Cross-component acceptance
+```powershell
+.\mvnw.cmd --batch-mode clean verify
+```
 
-When capabilities are implemented, verify the configured photo dimensions, physical-unit conversion and rounding policy, EXIF orientation, crop uncertainty warnings, long/full-body handling, row centering, A4 fit/margins, local background inference, and absence of photo network egress. Keep functional requirements separate from a prototype's observed behavior.
+Standalone crop output can be generated without the frontend using `scripts/run-crop-demo.ps1`; see [Image Processing](IMAGE_PROCESSING.md#local-manual-crop-demo). Use synthetic or explicitly approved non-sensitive photos only.
 
-## Reporting
+## Visual quality and reporting
 
-Record exact commands and actual results in `docs/TEST_REPORT.md` or an equivalent phase report. Mark checks as passed, failed, skipped, or not run. Never claim success for unexecuted commands. Phase 1 did not run tests because there is no application code or build setup.
+Geometry and validation are deterministic assertions. Visual quality is a separate manual review of generated outputs with approved sample images, and must report the exact preset, source type, and detector/model version. No approved visual samples were available for this phase, so no visual-quality claim is made. Report exact commands and actual results in `TEST_REPORT.md`; never imply a skipped model integration check passed.

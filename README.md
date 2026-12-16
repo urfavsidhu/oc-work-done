@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository now contains the first Java/React application foundation: a Spring Boot API, a React dashboard shell, and a typed Passport Photo route. The Passport Photo Maker is **coming soon**; image upload, cropping, background removal, and sheet creation are not implemented.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, and a backend crop-engine foundation. The Passport Photo Maker remains **coming soon**: there is no upload endpoint or crop UI, and no concrete face detector, background removal, or sheet creation is available.
 
 ## Stack
 
@@ -60,6 +60,10 @@ npm.cmd run smoke:api
 
 `smoke:api` requires the backend to be running and verifies health, Passport Photo metadata, and the configured development CORS origin.
 
+## Crop engine development demo
+
+The backend includes a manual crop demonstration that validates source-pixel coordinates and writes a 413 × 531 JPEG. See [Image Processing](docs/IMAGE_PROCESSING.md#local-manual-crop-demo) for the command and YuNet evaluation status. No photo is uploaded or stored by the application.
+
 ## Scope and privacy
 
-No photos are accepted by this foundation. No database, authentication, cloud processing, or printing is included. Future photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).
+No photos are accepted through the web application. The standalone Java crop demo reads local files. No database, authentication, cloud processing, or printing is included. Photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).
