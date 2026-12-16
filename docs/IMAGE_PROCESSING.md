@@ -22,6 +22,33 @@ Manual coordinates are integer source pixels in the EXIF-normalized image, origi
 
 `PhotoCropService.render` renders only a validated crop rectangle to exact output dimensions using Java2D. It never squeezes the entire source portrait into the output frame.
 
+### A4 sheet layout and rendering
+
+`A4LayoutCalculator` works in millimeters; `A4Renderer` handles rasters. `LayoutConfig.defaults()` uses A4 portrait 210 × 297 mm, preset 35 × 45 mm at 300 DPI, five photos per row, 3 mm horizontal/vertical gaps, 10 mm top and minimum bottom margins, and minimum 5 mm side margins.
+
+- Row width for `n` photos is `n × photoWidth + (n - 1) × horizontalGap`.
+- Column capacity is `floor((paperWidth - 2 × minimumSideMargin + horizontalGap) / (photoWidth + horizontalGap))`.
+- Row capacity is `floor((paperHeight - topMargin - minimumBottomMargin + verticalGap) / (photoHeight + verticalGap))`.
+- Maximum photo capacity is configured photos per row multiplied by row capacity. For defaults this is 5 × 5 = 25.
+- Each actual row is independently centered: `(paperWidth - actualRowWidth) / 2`. This centers a partial last row using its own photo count.
+- Rows start at the top margin; y increments by photo height plus vertical gap. There is no added gap after the last row. Default five full rows use 237 mm; the remaining bottom space is 50 mm, above the 10 mm minimum.
+
+The default full row is 187 mm wide (5 × 35 + 4 × 3), leaving 23 mm total or 11.5 mm on each side. Configurations that do not fit and photo counts over capacity are rejected; photos are never shrunk to fit.
+
+Sheet canvas and every absolute x/y position are converted independently with decimal `HALF_UP`: `roundHalfUp(mm × DPI / 25.4)`. Width/height use the same conversion. Rounding absolute positions avoids accumulating a rounded gap step; pixel gaps can differ by one pixel while millimeter geometry remains exact. Rounded placements are checked for clipping and overlap.
+
+The renderer creates a white full-resolution sheet and a proportional preview (1240 px wide by default). Each input photo must already match its preset raster dimensions; sheet placement draws it at native size with no photo resampling. Only the preview is scaled.
+
+To generate sample output with synthetic illustrated portraits (no personal photos), run from PowerShell:
+
+```powershell
+.\scripts\run-a4-preview.ps1
+```
+
+The full sheet and preview are written to ignored `backend/output/a4-preview/`. Pass `-OutputDirectory` to choose another new directory; the script refuses to overwrite an existing output directory.
+
+The preview is a geometry demonstration, not a print-ready sheet guarantee. This phase does not implement print APIs, printer settings, background removal, paper calibration, or jurisdiction-specific requirements.
+
 ### Detection contract and YuNet evaluation
 
 The replaceable `FaceDetector` port returns explicit statuses, all detections, confidence, bounding boxes, and available landmarks. There is currently no concrete detector adapter. The crop calculator can be tested with synthetic detections and never depends on a CV library. Multiple faces require an explicit detection index; without a selection the crop result requests manual adjustment.

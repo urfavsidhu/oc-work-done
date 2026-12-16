@@ -30,6 +30,21 @@ No crop engine or image-processing service was built or tested in Phase 2.
 
 ## Phase 3 — Crop Engine Foundation
 
+- **Backend clean verification:** Passed using Java 21.0.12.1 and installed Maven 3.9.12: `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` from `backend/`. Wrapper bootstrap failed before launch with a PowerShell null-array error; direct Maven was used.
+- **Backend tests:** 22 tests passed, 0 failures/errors/skips. Coverage includes bounded synthetic image decode, EXIF, crop geometry, manual crop validation, exact output pixels, and synthetic manual-demo output.
+- **Detector integration and visual portrait review:** Not run because no concrete detector/model or approved portrait samples were included.
+
+## Phase 4 — A4 Photo Layout Engine
+
+- **Backend clean verification:** `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` passed on Java 21.0.12.1 / Maven 3.9.12: 33 tests, 0 failures, 0 errors, 0 skipped.
+- **Layout math:** Tests passed for 187 mm complete row width, 11.5 mm centered side margins, 5 columns, 5 rows, 25-photo capacity, 237 mm used height for five rows, 50 mm remaining bottom area, partial-row centering, overflow rejection, negative/invalid spacing/margins, 150 DPI/custom preset, and raster clipping/overlap checks.
+- **Rendering:** Tests passed for the 2480 × 3508 full A4 image and 1240 × 1754 proportional preview; white canvas, native-sized photos, and mismatched tile rejection were checked.
+- **Synthetic preview output:** Generated and visually inspected `backend/output/a4-preview/a4-sheet-full.png` (2480 × 3508) and `backend/output/a4-preview/a4-sheet-preview.png` (1240 × 1754). They contain generated vector illustrations, not user photographs, and are Git-ignored local artifacts.
+- **Photo visual quality / print validation:** Not evaluated. Synthetic illustrations verify layout placement only; no approved photographs, printer APIs, print calibration, or jurisdiction-specific compliance are included.
+- **Build wrapper:** The Maven Wrapper still fails before Maven launch in this environment; direct installed Maven 3.9.12 with explicit Java 21 was used. Existing Mockito dynamic-agent warning remains non-fatal.
+
+## Phase 3 — Crop Engine Foundation
+
 - **Backend clean verification:** Passed using Java 21.0.12.1 and installed Maven 3.9.12: `mvn.cmd --batch-mode -Duser.home=C:\Users\sidha clean verify` (executed from `backend/`). Maven Wrapper bootstrap itself failed before launch in this environment with a PowerShell `Cannot index into a null array` error; direct Maven was used for verification.
 - **Backend tests:** Passed: 22 tests, 0 failures, 0 errors, 0 skipped. Includes 5 foundation API tests, 9 deterministic crop/preset/manual-crop geometry tests, 6 synthetic image validation/EXIF tests, 1 exact-output rendering test, and 1 standalone demo test.
 - **Preset/output dimensions:** Automated assertion passed for default 35 × 45 mm at 300 DPI → 413 × 531 px; configurable square preset geometry also passed.

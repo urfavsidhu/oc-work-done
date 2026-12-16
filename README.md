@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, and a backend crop-engine foundation. The Passport Photo Maker remains **coming soon**: there is no upload endpoint or crop UI, and no concrete face detector, background removal, or sheet creation is available.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, React dashboard shell, typed Passport Photo route, crop-engine foundation, and deterministic A4 sheet layout/rendering engine. The Passport Photo Maker remains **coming soon**: there is no upload endpoint or crop/sheet UI, concrete face detector, or background removal.
 
 ## Stack
 
@@ -63,6 +63,8 @@ npm.cmd run smoke:api
 ## Crop engine development demo
 
 The backend includes a manual crop demonstration that validates source-pixel coordinates and writes a 413 × 531 JPEG. See [Image Processing](docs/IMAGE_PROCESSING.md#local-manual-crop-demo) for the command and YuNet evaluation status. No photo is uploaded or stored by the application.
+
+Generate full-resolution and preview A4 sheets with synthetic illustrated portraits using `.\scripts\run-a4-preview.ps1`. Layout defaults and formulas are documented in [Image Processing](docs/IMAGE_PROCESSING.md#a4-sheet-layout-and-rendering).
 
 ## Scope and privacy
 

@@ -22,7 +22,7 @@ Spring Boot adapter (loopback only)
        └─ independent A4 layout engine (planned)
 ```
 
-**Implemented:** the Phase 2 health endpoint, tool metadata registry, shared JSON error response, exact-origin development CORS allowlist, API client, dashboard, status indicator, planned-tool route; and Phase 3 bounded image decoder, preset, pure crop calculator, manual validation, and exact-size renderer. There is no concrete face detection adapter or photo HTTP workflow. Host/origin protections beyond the development CORS allowlist and a capability/CSRF design remain unimplemented.
+**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; and Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview. There is no concrete face detection adapter or photo HTTP workflow. Host/origin protections beyond development CORS and upload request protections remain unimplemented.
 
 The browser handles presentation and user interaction. Spring Boot exposes REST endpoints, validates requests, coordinates feature services, and serializes responses. Core rules and image transformations belong in plain Java services and value types, not controllers or React components. The A4 layout engine is independent of face detection and background removal.
 
@@ -59,7 +59,7 @@ Initial entries should describe only the dashboard and the explicitly scoped Pas
 
 - Face detection: a `FaceDetector`-like port accepts a decoded image and returns normalized detections plus confidence/quality information. A face-unavailable or low-confidence outcome is explicit. OpenCV is a planned adapter, not part of Phase 1.
 - Background removal: a `BackgroundRemover`-like port accepts an image and returns a mask/transformed result or a typed failure. ONNX Runtime with a locally installed compatible model is planned. Model loading and licensing require a later decision.
-- A4 layout: independent geometry and placement logic receives photo dimensions and sheet settings and returns placements. It does not detect faces, decode images, or call HTTP APIs.
+- A4 layout: implemented in `passport.layout`. Independent geometry and placement logic receives photo presets and sheet settings and returns validated placements. Java2D rendering consumes already-cropped preset-sized rasters; it does not detect faces, decode images, or call HTTP APIs.
 
 Use ordinary constructor composition. No remote AI service and no dynamic plugin loading are part of the design.
 
