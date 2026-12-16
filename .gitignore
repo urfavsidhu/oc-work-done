@@ -1,0 +1,45 @@
+# Java / Maven
+target/
+**/target/
+.mvn/wrapper/maven-wrapper.jar
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+coverage/
+.vite/
+
+# IDE and operating system files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Python prototype analysis environments (not product dependencies)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# User images and generated/private data; approved synthetic fixtures may be
+# explicitly force-added only after review and must not contain personal data.
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+uploads/
+output/
+
+# Large local models
+*.onnx
+models/
