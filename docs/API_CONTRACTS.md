@@ -77,6 +77,25 @@ curl.exe -F "photos=@crop-1.jpg" -F "request=$request;type=application/json" htt
 
 Success returns `200 image/png` containing the full-resolution sheet and headers `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. It never resizes tile images. Invalid or overflowing layouts return `422 application/json`.
 
+### `POST /api/v1/passport/background`
+
+Runs the installed local MODNet ONNX model on one already-cropped passport photo. Consumes `multipart/form-data` with required `file` (JPEG or PNG, exactly 413 × 531 px for the current preset) and optional JSON `request` part:
+
+```json
+{ "backgroundColor": "#2563EB" }
+```
+
+`backgroundColor` is optional, defaults to blue `#2563EB`, and must be a six-digit hex RGB color. The API does not store the image. The local model is configured with `OC_WORK_DONE_MODNET_PATH` or the default `backend/models/modnet_photographic_portrait_matting.onnx`; it must be installed explicitly with `scripts/download-modnet.ps1`. Image processing never downloads it.
+
+Success returns `200 image/png` with the same 413 × 531 pixel dimensions and `Cache-Control: no-store`. Missing, invalid, incompatible, or oversized model files return `503 application/json` with code `BACKGROUND_MODEL_UNAVAILABLE`. Invalid colors return `400 VALIDATION_FAILED`; wrong photo dimensions return `422 PHOTO_DIMENSIONS_MISMATCH`; malformed or unsupported uploads use common image errors. The result is a matte composite, not a transparent PNG. Inspect the result before using it.
+
+Example:
+
+```powershell
+$request = '{"backgroundColor":"#2563EB"}'
+curl.exe -F "file=@cropped-photo.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/background --output background-preview.png
+```
+
 ## Error contract
 
 API errors retain the foundation fields `timestamp`, numeric HTTP `status`, `code`, `title`, human-readable `detail`, and `path`, plus an `errors` array for safe field-validation details (`field`, `code`, `message`). Crop-processing results requiring manual action use the distinct 422 shape above. Errors do not echo submitted values, filenames, local paths, image bytes, stack traces, or model internals.
@@ -87,18 +106,18 @@ API errors retain the foundation fields `timestamp`, numeric HTTP `status`, `cod
 | 403 | `ORIGIN_NOT_ALLOWED`, `HOST_NOT_ALLOWED`, `CROSS_SITE_REQUEST` | Local API request protection rejected the request |
 | 413 | `REQUEST_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_DIMENSIONS_EXCEEDED`, `LAYOUT_INPUT_PIXELS_EXCEEDED`, `LAYOUT_OUTPUT_TOO_LARGE` | Encoded request/image, decoded bounds, aggregate tile pixels, or generated output cap exceeded |
 | 415 | `UNSUPPORTED_IMAGE_FORMAT` | Content is not supported JPEG or PNG |
-| 422 | `PHOTO_CAPACITY_EXCEEDED`, `INSUFFICIENT_SOURCE_RESOLUTION`, `MULTIPLE_FACES`, `NO_FACE_DETECTED`, `LOW_CONFIDENCE`, `INVALID_CROP_REGION` | Validly parsed request cannot produce the requested result without user action |
-| 503 | `MODEL_UNAVAILABLE` | Automatic detection has no configured local implementation/model |
+| 422 | `PHOTO_CAPACITY_EXCEEDED`, `PHOTO_DIMENSIONS_MISMATCH`, `INSUFFICIENT_SOURCE_RESOLUTION`, `MULTIPLE_FACES`, `NO_FACE_DETECTED`, `LOW_CONFIDENCE`, `INVALID_CROP_REGION` | Validly parsed request cannot produce the requested result without user action |
+| 503 | `MODEL_UNAVAILABLE`, `BACKGROUND_MODEL_UNAVAILABLE` | Automatic face detection or local background removal has no configured working model |
 | 500 | `INTERNAL_ERROR` | Unexpected processing failure with generic detail |
 
 Detection/crop warning codes are `MANUAL_ADJUSTMENT_REQUIRED`, `MULTIPLE_FACES_REQUIRE_SELECTION`, `LOW_DETECTION_CONFIDENCE`, `FACE_TOO_SMALL`, `INSUFFICIENT_SOURCE_RESOLUTION`, `FACE_NEAR_IMAGE_BOUNDARY`, `INVALID_CROP_REGION`, and `ASPECT_RATIO_MISMATCH`.
 
 ## Local API testing
 
-Start the backend from `backend/` with Java 21 and `.\mvnw.cmd spring-boot:run`. Run the full MockMvc suite with `.\mvnw.cmd --batch-mode clean verify`. In this workspace the wrapper bootstrap did not start; installed Maven 3.9.12 with Java 21 was used instead. For browser requests, send the exact allowed `Origin` (`http://localhost:5173` by default); other origins, non-loopback Host values, and `Sec-Fetch-Site: cross-site` are rejected. Multipart limits are 20 MiB per file and 25 MiB per request; Tomcat request workers and queued accepts are bounded.
+Start the backend from `backend/` with Java 25 and `.\mvnw.cmd spring-boot:run`. Run the full MockMvc suite with `.\mvnw.cmd --batch-mode clean verify`. The earlier verification run used Java 21 and installed Maven 3.9.12 after the wrapper failed to bootstrap in that environment. For browser requests, send the exact allowed `Origin` (`http://localhost:5173` by default); other origins, non-loopback Host values, and `Sec-Fetch-Site: cross-site` are rejected. Multipart limits are 20 MiB per file and 25 MiB per request; Tomcat request workers and queued accepts are bounded.
 
 ## Limitations
 
 - The default runtime has no concrete face detector/model; detect and AUTO crop return `MODEL_UNAVAILABLE`. Tests use a deterministic mock detector for integration coverage.
-- No async job API, server-side cancellation, rate limiting, authentication, print endpoint, background-removal endpoint, or persistence is included. The frontend now provides the manual crop and A4 workflow.
+- No async job API, server-side cancellation, rate limiting, authentication, print endpoint, or persistence is included. Background removal is synchronous, local, and separately model-configured.
 - Origin/Host validation and CORS are local protections, not a substitute for OS-level isolation or a fully designed per-session request capability.

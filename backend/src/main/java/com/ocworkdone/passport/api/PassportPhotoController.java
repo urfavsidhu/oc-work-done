@@ -31,6 +31,13 @@ public class PassportPhotoController {
                 .header("X-Photo-Width-Px","413").header("X-Photo-Height-Px","531").body(outcome.jpeg());
     }
 
+    @PostMapping(value="/background", consumes=MediaType.MULTIPART_FORM_DATA_VALUE, produces=MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> removeBackground(@RequestPart("file") MultipartFile file,
+            @Valid @RequestPart(name="request", required=false) BackgroundRemovalRequest request) {
+        byte[] png=service.removeBackground(file,request);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).cacheControl(CacheControl.noStore()).body(png);
+    }
+
     @PostMapping(value="/layout",consumes=MediaType.MULTIPART_FORM_DATA_VALUE,produces="image/png")
     public ResponseEntity<byte[]> layout(@RequestPart("photos") List<MultipartFile> photos,
                                          @Valid @RequestPart(name="request",required=false) LayoutRequest request) {

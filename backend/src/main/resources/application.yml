@@ -32,3 +32,5 @@ server:
 oc-work-done:
   cors:
     allowed-origin: ${OC_WORK_DONE_DEV_ORIGIN:http://localhost:5173}
+  background:
+    model-path: ${OC_WORK_DONE_MODNET_PATH:models/modnet_photographic_portrait_matting.onnx}

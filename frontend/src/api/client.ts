@@ -13,6 +13,24 @@ import type {
 const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080/api';
 const apiBaseUrl = configuredBaseUrl.replace(/\/+$/, '');
 
+function localApiUrl(path: string): string {
+  let url: URL;
+  try {
+    url = new URL(`${apiBaseUrl}${path}`);
+  } catch {
+    throw new ApiClientError('The local API address is invalid.');
+  }
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    !['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname.toLowerCase()) ||
+    url.username !== '' ||
+    url.password !== ''
+  ) {
+    throw new ApiClientError('Photo processing is restricted to a loopback API address.');
+  }
+  return url.toString();
+}
+
 function errorMessage(error: ApiErrorResponse | null): string {
   return error?.detail ?? 'The local backend returned an error.';
 }
@@ -30,9 +48,10 @@ export class ApiClientError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = localApiUrl(path);
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(url, {
       ...init,
       headers: { Accept: 'application/json', ...init?.headers },
       cache: 'no-store',
@@ -51,9 +70,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function imageRequest(path: string, form: FormData, signal?: AbortSignal): Promise<Blob> {
+  const url = localApiUrl(path);
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(url, {
       method: 'POST',
       body: form,
       signal,
@@ -111,6 +131,17 @@ export function cropPhoto(file: File, crop: CropRequest, signal?: AbortSignal): 
   form.append('file', file);
   addJsonPart(form, crop);
   return imageRequest('/v1/passport/crop', form, signal);
+}
+
+export function removePhotoBackground(
+  file: File,
+  backgroundColor: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const form = new FormData();
+  form.append('file', file);
+  addJsonPart(form, { backgroundColor });
+  return imageRequest('/v1/passport/background', form, signal);
 }
 
 export function createLayout(

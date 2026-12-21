@@ -35,7 +35,7 @@ Use the following technology stack:
 
 ### Backend
 
-- Java 21 LTS
+- Java 25 LTS
 - Spring Boot
 - Maven and Maven Wrapper
 - Spring Web

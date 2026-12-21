@@ -3,6 +3,7 @@ package com.ocworkdone.passport.api;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ocworkdone.application.OcWorkDoneApplication;
 import com.ocworkdone.passport.domain.CropRectangle;
+import com.ocworkdone.passport.background.BackgroundRemover;
 import com.ocworkdone.passport.face.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class PassportPhotoApiIntegrationTest {
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
     @MockitoBean FaceDetector faceDetector;
+    @MockitoBean BackgroundRemover backgroundRemover;
 
     @BeforeEach void detectedPortraitByDefault() { when(faceDetector.detect(any())).thenReturn(detectedFace()); }
 
@@ -125,6 +127,22 @@ class PassportPhotoApiIntegrationTest {
         mockMvc.perform(multipart("/api/v1/passport/layout").file(tile)
                         .file(jsonPart("request","{\"photosPerRow\":6}" )).header("Origin",ORIGIN))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code",is("ROW_DOES_NOT_FIT")));
+    }
+
+    @Test void backgroundEndpointReturnsNoStorePngAndUsesSelectedColor() throws Exception {
+        when(backgroundRemover.remove(any(),any())).thenAnswer(invocation -> {
+            Color color=invocation.getArgument(1);
+            BufferedImage output=new BufferedImage(413,531,BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics=output.createGraphics();
+            try { graphics.setColor(color); graphics.fillRect(0,0,413,531); }
+            finally { graphics.dispose(); }
+            return output;
+        });
+        mockMvc.perform(multipart("/api/v1/passport/background").file(pngPart("file",413,531))
+                        .file(jsonPart("request","{\"backgroundColor\":\"#123ABC\"}")).header("Origin",ORIGIN))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG))
+                .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")));
+        verify(backgroundRemover).remove(any(),eq(new Color(0x12,0x3A,0xBC)));
     }
 
     @Test void originHostAndCrossSiteFetchAreRejected() throws Exception {

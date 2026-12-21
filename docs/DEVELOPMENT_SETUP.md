@@ -4,7 +4,7 @@
 
 | Tool | Pinned/tested version | Notes |
 | --- | --- | --- |
-| Java | Java 21; tested with Eclipse Temurin 21.0.12.1+1 | Required by `pom.xml`; set `JAVA_HOME` to the installed JDK. |
+| Java | Java 25 LTS; verified with Microsoft OpenJDK 25.0.2 | Effective Maven POM resolves `java.version` to 25; compiler uses `--release 25`. |
 | Spring Boot | 3.5.16 | Parent BOM pins Spring and managed test dependencies. |
 | Maven Wrapper | 3.3.4 | Script-only wrapper; no global Maven is needed. |
 | Maven distribution | 3.9.12 | Downloaded by the wrapper on first use. |
@@ -25,9 +25,9 @@
 
 ## Install prerequisites on Windows
 
-Install a Java 21 JDK and Node.js 24 or 26, plus Git. Maven does not need to be installed globally. The repository's `frontend/.nvmrc` records the Node version used for this verification run. Vite and ESLint require a modern Node release; Node 24.16.0 passed the checks in this workspace.
+Install a Java 25 JDK and Node.js 24 or 26, plus Git. Maven does not need to be installed globally. The repository's `frontend/.nvmrc` records the Node version used for this verification run. Vite and ESLint require a modern Node release; Node 24.16.0 passed the checks in this workspace.
 
-The JDK detected during this phase was `C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot`. Use your actual JDK folder in the commands below. PowerShell's `npm.ps1` may be disabled by execution policy; `npm.cmd` avoids invoking that script.
+Use your actual Java 25 JDK folder in the commands below. PowerShell's `npm.ps1` may be disabled by execution policy; `npm.cmd` avoids invoking that script.
 
 ## First-time setup
 
@@ -36,7 +36,7 @@ Open two PowerShell terminals in the repository root.
 ### 1. Start the backend
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot'
+$env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:OC_WORK_DONE_API_PORT = '8080'
 Set-Location .\backend
@@ -69,7 +69,7 @@ CORS is limited to `/api/**`, `GET`/`POST`/`OPTIONS`, and `Accept`/`Content-Type
 
 ## Verification commands
 
-Backend, from `backend/` with Java 21 on `PATH`:
+Backend, from `backend/` with Java 25 on `PATH`:
 
 ```powershell
 .\mvnw.cmd --batch-mode compile

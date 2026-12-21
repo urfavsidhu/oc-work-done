@@ -17,7 +17,7 @@ The frontend's Node test suite covers fixed-ratio crop geometry, portrait/landsc
 
 ## Commands
 
-From `backend/` on Windows with Java 21:
+From `backend/` on Windows with Java 25:
 
 ```powershell
 .\mvnw.cmd --batch-mode clean verify

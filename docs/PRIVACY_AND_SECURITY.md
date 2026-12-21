@@ -10,6 +10,8 @@ The server binds to `127.0.0.1`. A servlet filter checks API `Host` and `Origin`
 
 These controls reduce browser-based cross-origin risk but do not provide authentication or fully prevent DNS rebinding. A per-session request capability/CSRF mechanism and deployment threat review remain open.
 
+The frontend API client also validates its configured base URL as HTTP(S) on a loopback hostname before sending requests. This prevents a mistaken or malicious `VITE_API_BASE_URL` from directing photo requests to a remote host. It has static and build verification only; browser-level network interception has not been tested in the Phase 8 audit.
+
 ## Request limits and data lifecycle
 
 - Spring multipart maximum: 20 MiB per file and 25 MiB per request. Tomcat request workers, connections, and queued accepts are capped in the application configuration.
@@ -25,6 +27,6 @@ Errors do not echo input values, image names, filesystem paths, stack traces, pi
 
 ## Verification and limitations
 
-MockMvc integration tests cover hostile Origin/Host and cross-site Fetch Metadata, oversized image bytes, malformed content, field validation, and response types. Spring/Tomcat container parsing limits and cleanup behavior rely on framework behavior and were not independently tested at the servlet-container level. No security certification is implied.
+Earlier MockMvc integration tests cover hostile Origin/Host and cross-site Fetch Metadata, oversized image bytes, malformed content, field validation, and response types. These were not rerun cleanly against the current tree during Phase 8. Spring/Tomcat container parsing limits and cleanup behavior rely on framework behavior and were not independently tested at the servlet-container level. No security certification is implied.
 
 YuNet and OpenCV native files are not included; no remote inference is used. After dependencies and any reviewed local model are installed, runtime processing should not require internet. A PWA would not replace the local Java backend.

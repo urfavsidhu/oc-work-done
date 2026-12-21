@@ -2,11 +2,11 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, manual passport-photo crop workspace, deterministic A4 layout renderer, and versioned local processing APIs. Automatic face detection and background removal are not available until their local engines are implemented.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, manual passport-photo crop workspace, deterministic A4 layout renderer, and versioned local processing APIs. Background removal uses an explicitly installed local MODNet ONNX model; automatic face detection remains unavailable until its local engine is implemented.
 
 ## Stack
 
-- Java 21, Spring Boot 3.5.16, Maven Wrapper 3.3.4 / Maven 3.9.12.
+- Java 25 LTS, Spring Boot 3.5.16, Maven Wrapper 3.3.4 / Maven 3.9.12.
 - React 19.3.1, TypeScript 5.9.3, Vite 8.4.4, Tailwind CSS 4.3.5, React Router 7.18.7.
 - npm exact-version manifest and `package-lock.json` pin frontend dependencies.
 
@@ -14,12 +14,12 @@ See [Development Setup](docs/DEVELOPMENT_SETUP.md) for tested Windows commands a
 
 ## Run locally on Windows
 
-Use two PowerShell terminals from the repository root. Install a Java 21 JDK and Node 24 or 26 first; adjust `JAVA_HOME` below to the JDK's actual installation folder.
+Use two PowerShell terminals from the repository root. Install a Java 25 JDK and Node 24 or 26 first; set `JAVA_HOME` to the JDK's actual installation folder.
 
 **Terminal 1 — backend:**
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot'
+$env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 $env:OC_WORK_DONE_API_PORT = '8080'
 Set-Location .\backend

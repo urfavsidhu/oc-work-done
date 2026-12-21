@@ -8,7 +8,7 @@ This document describes intended requirements; it does not claim that they have 
 
 ## Product constraints
 
-- Build from scratch with Java 21 / Spring Boot and React / TypeScript.
+- Build from scratch with Java 25 / Spring Boot and React / TypeScript.
 - Use a modular monolith, organized by feature.
 - Process sensitive photos locally by default. Do not send photos to external services.
 - Do not add a database, authentication system, microservices, cloud storage, paid APIs, or unrequested productivity tools.

@@ -5,6 +5,7 @@ import com.ocworkdone.passport.domain.*;
 import com.ocworkdone.passport.face.*;
 import com.ocworkdone.passport.image.*;
 import com.ocworkdone.passport.layout.*;
+import com.ocworkdone.passport.background.BackgroundRemover;
 import com.ocworkdone.shared.exceptions.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
+import java.awt.Color;
 import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -27,10 +29,12 @@ public class PassportPhotoApiService {
     private final PhotoCropService cropService;
     private final A4LayoutCalculator layoutCalculator;
     private final A4Renderer renderer;
+    private final BackgroundRemover backgroundRemover;
 
     public PassportPhotoApiService(ImageLoader imageLoader, PhotoCropService cropService,
-                                   A4LayoutCalculator layoutCalculator, A4Renderer renderer) {
+                                   A4LayoutCalculator layoutCalculator, A4Renderer renderer, BackgroundRemover backgroundRemover) {
         this.imageLoader=imageLoader; this.cropService=cropService; this.layoutCalculator=layoutCalculator; this.renderer=renderer;
+        this.backgroundRemover=backgroundRemover;
     }
 
     public PresetListResponse presets() {
@@ -121,6 +125,25 @@ public class PassportPhotoApiService {
         } catch(IOException exception) {
             throw badRequest("INVALID_IMAGE","An uploaded photo could not be read.");
         } finally { photos.forEach(BufferedImage::flush); }
+    }
+
+    public byte[] removeBackground(MultipartFile file, BackgroundRemovalRequest request) {
+        LoadedImage loaded=load(file);
+        try {
+            BufferedImage input=loaded.image();
+            if(input.getWidth()!=DEFAULT_PRESET.outputWidthPixels()||input.getHeight()!=DEFAULT_PRESET.outputHeightPixels())
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,"PHOTO_DIMENSIONS_MISMATCH","Background removal requires a cropped 413 × 531 photo.");
+            Color background;
+            try { background=Color.decode(request==null?"#2563EB":request.effectiveColor()); }
+            catch (NumberFormatException exception) { throw badRequest("INVALID_BACKGROUND_COLOR","Use a six-digit hex background color."); }
+            BufferedImage result=backgroundRemover.remove(input,background);
+            try {
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                if(!ImageIO.write(result,"png",bytes)) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,"IMAGE_ENCODING_FAILED","The processed photo could not be encoded.");
+                return bytes.toByteArray();
+            } catch(IOException exception) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,"IMAGE_ENCODING_FAILED","The processed photo could not be encoded."); }
+            finally { result.flush(); }
+        } finally { loaded.image().flush(); }
     }
 
     private LoadedImage load(MultipartFile file) {
