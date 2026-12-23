@@ -37,12 +37,18 @@ npm.cmd run dev
 
 Open the Vite URL shown in the terminal (normally `http://localhost:5173`). `npm.cmd` works in PowerShell installations where the `npm.ps1` shim is blocked by execution policy.
 
+## Windows release preview
+
+The packaging work is a **preview only**, not Version 1.0.0. It needs Java 25. Build the single-origin JAR and assemble the Windows preview with `powershell.exe -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1`, then open `artifacts\oc-work-done-windows-preview\Start-OC-Work-Done.cmd`. The launcher waits for health readiness, opens the browser, recognizes an existing instance, reports port conflicts, and stops the backend when its console is closed. The backend remains bound to loopback.
+
+Read the [Windows installation guide](docs/INSTALLATION.md), [user guide](docs/USER_GUIDE.md), and [troubleshooting guide](docs/TROUBLESHOOTING.md). Java 25 is not bundled. Automatic face detection remains unavailable and the optional background model is not included. The Phase 8/9 release report lists checks still required before a 1.0.0 release.
+
 ## Foundation endpoints
 
 - `GET http://127.0.0.1:8080/api/health` — local backend health.
 - `GET http://127.0.0.1:8080/api/tools` — authoritative tool metadata; Passport Photo Maker currently reports `COMING_SOON`.
 
-The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default. Photo APIs are `GET /api/v1/passport/presets` and multipart `POST /detect`, `/crop`, and `/layout`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
+The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default; the release profile serves static React assets and API from `http://127.0.0.1:8080`. Photo APIs are `GET /api/v1/passport/presets` and multipart `POST /detect`, `/crop`, and `/layout`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
 
 ## Verification commands
 

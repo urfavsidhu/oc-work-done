@@ -1,6 +1,7 @@
 # Java / Maven
 target/
 **/target/
+artifacts/
 .mvn/wrapper/maven-wrapper.jar
 
 # Frontend dependencies and build output

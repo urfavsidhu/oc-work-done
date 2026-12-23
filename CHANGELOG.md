@@ -1,5 +1,18 @@
 # Changelog
 
+## UI redesign and visual enhancement (2026-12-23)
+
+- Refreshed the responsive application shell, dashboard, navigation, tool card, privacy panel, and Passport Photo workspace surfaces using centralized design tokens.
+- Preserved the typed tool registry, API client, processing state/hooks, event handlers, and crop geometry. Styling around the crop editor does not change its source-coordinate mapping or rendered dimensions.
+- Kept Phase 7 incomplete functionality explicit; no face detector or background processing capability was added.
+
+## Phase 9 — Packaging and release preparation (2026-12-23)
+
+- Added a Spring Boot `release` profile and Maven resource step to include the Vite production build in the executable JAR.
+- Added Windows preview build/package scripts and a launcher with Java 25 check, readiness polling, browser opening, duplicate-instance recognition, port conflict handling, and clean Ctrl+C shutdown.
+- Added installation, user, troubleshooting, release notes, and dependency/model license preparation documents.
+- Release verification is blocked in this environment (Java 8 is on `PATH`; Java 25 is required). This is not a 1.0.0 release and no distribution artifact was produced.
+
 ## Phase 8 — Quality assurance and security audit
 
 - Added a frontend API base URL check that rejects non-loopback destinations, so configured photo-processing requests remain local.

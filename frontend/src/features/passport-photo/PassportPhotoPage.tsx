@@ -485,30 +485,25 @@ export function PassportPhotoPage() {
   );
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+    <section className="passport-workspace">
+      <div className="workspace-heading flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <Link className="text-sm font-semibold text-blue-300 hover:text-blue-200" to="/">
+          <Link className="workspace-back-link" to="/">
             ← Dashboard
           </Link>
           <p className="eyebrow mt-5">Passport Photo Maker</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Photo workspace
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+          <h1 className="workspace-title">Photo workspace</h1>
+          <p className="workspace-intro">
             Prepare a 35 × 45 mm photo and arrange it on an A4 sheet. Processing stays on this
             device.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1.5 text-xs font-semibold text-amber-200 md:self-auto">
+        <div className="mode-pill self-start md:self-auto">
           <span className="status-dot" aria-hidden="true" /> Manual mode ready
         </div>
       </div>
 
-      <ol
-        aria-label="Photo preparation steps"
-        className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-slate-900/70 p-3 sm:p-4"
-      >
+      <ol aria-label="Photo preparation steps" className="workflow-steps">
         {(['Add photo', 'Review crop', 'A4 preview'] as const).map((label, index) => (
           <li
             key={label}
@@ -559,7 +554,7 @@ export function PassportPhotoPage() {
         </div>
       )}
 
-      <section aria-labelledby="input-heading" className="panel p-4 sm:p-6">
+      <section aria-labelledby="input-heading" className="panel workspace-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="eyebrow">Step 1 · Image input</p>
@@ -578,7 +573,7 @@ export function PassportPhotoPage() {
             <div
               role="button"
               tabIndex={0}
-              className={`mt-5 flex min-h-48 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors ${dragActive ? 'border-blue-300 bg-blue-500/10' : 'border-slate-600 bg-slate-950/40 hover:border-slate-400 hover:bg-slate-900'}`}
+              className={`upload-dropzone mt-5 flex min-h-48 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors ${dragActive ? 'border-blue-300 bg-blue-500/10' : 'border-slate-600 bg-slate-950/40 hover:border-slate-400 hover:bg-slate-900'}`}
               onClick={() => inputRef.current?.click()}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -623,7 +618,7 @@ export function PassportPhotoPage() {
           </>
         ) : (
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <div className="flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-3">
+            <div className="source-preview-stage flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-3">
               <img
                 alt="Original uploaded portrait"
                 className="max-h-[420px] max-w-full rounded-lg object-contain"
@@ -679,7 +674,7 @@ export function PassportPhotoPage() {
       </section>
 
       {file && crop && (
-        <section aria-labelledby="crop-heading" className="panel p-4 sm:p-6">
+        <section aria-labelledby="crop-heading" className="panel workspace-card">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div>
               <p className="eyebrow">Step 2 · Crop editor</p>
@@ -900,7 +895,7 @@ export function PassportPhotoPage() {
       )}
 
       {croppedBlob && backgroundUrl && backgroundBlob && (
-        <section aria-labelledby="background-result-heading" className="panel p-4 sm:p-6">
+        <section aria-labelledby="background-result-heading" className="panel workspace-card">
           <p className="eyebrow">Background review</p>
           <h2 id="background-result-heading" className="mt-1 text-lg font-bold text-white">
             Review local result
@@ -951,7 +946,7 @@ export function PassportPhotoPage() {
       )}
 
       {croppedBlob && cropUrl && (
-        <section aria-labelledby="layout-heading" className="panel p-4 sm:p-6">
+        <section aria-labelledby="layout-heading" className="panel workspace-card">
           <div>
             <p className="eyebrow">Step 3 · A4 sheet</p>
             <h2 id="layout-heading" className="mt-1 text-lg font-bold text-white">
@@ -963,7 +958,7 @@ export function PassportPhotoPage() {
           </div>
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-4">
-              <div className="panel-soft flex min-h-72 items-center justify-center p-5">
+              <div className="sheet-preview-stage panel-soft flex min-h-72 items-center justify-center p-5">
                 {sheetUrl ? (
                   <img
                     alt="Generated A4 photo sheet preview"
@@ -1141,7 +1136,8 @@ export function PassportPhotoPage() {
       )}
 
       <p className="text-center text-xs leading-5 text-slate-500">
-        No printing, background replacement, or remote processing is performed.
+        No printing or remote processing. Background removal is local and optional when its model is
+        installed.
       </p>
     </section>
   );

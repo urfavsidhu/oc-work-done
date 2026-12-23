@@ -1,6 +1,6 @@
 # Known Issues and Limitations
 
-Current state after the Phase 8 audit:
+Current state after Phase 9 release preparation:
 
 - The backend has no face detector/model. `/detect` and automatic `/crop` return `503 MODEL_UNAVAILABLE`; manual crop and A4 layout are usable.
 - The Passport Photo Maker registry reports `COMING_SOON` while the frontend workspace exposes its current manual workflow. Only one preset (35 × 45 mm at 300 DPI) is available.
@@ -15,3 +15,9 @@ Current state after the Phase 8 audit:
 - The current project targets Java 25, but the Phase 8 environment only exposed Java 21. Existing `backend/target` artifacts were compiled for Java 25 and could not be cleaned because workspace access/locking blocked Maven clean. Current backend verification and the newly added runtime model checksum check therefore remain unverified.
 - The configurable frontend API base URL is now restricted to HTTP(S) loopback addresses. This received static/type/build checks but no browser network interception test; local API Host/Origin controls still lack a per-session capability and full local-web threat validation.
 - Phase 8 did not run Playwright/browser E2E, approved portrait visual evaluation, backend stress/resource tests, current online dependency scans, or full offline workflow verification. The test report marks each limitation explicitly.
+- Phase 9 release packaging and end-user launcher have not been executed. The available Java is 8.0.513, not the required Java 25, and Maven Wrapper bootstrap fails with a PowerShell null-array error in this environment.
+- The release profile, same-origin static resource inclusion, direct `/passport-photo` refresh, Windows launcher readiness and shutdown have not been verified by a built JAR. Port behavior is fixed to 8080.
+- No Windows runtime is bundled. Only Windows x64 is being prepared; jpackage/MSI and non-Windows distribution are not implemented or tested.
+- The MODNet model is excluded. Its upstream model license is Apache-2.0, but third-party dataset provenance/redistribution review is unresolved. Exact transitive dependency notices are also not yet generated.
+- Clean-environment installation, full upload-to-A4 workflow, model inference, offline behavior, and uninstall remain unverified. The preview must not be represented as Version 1.0.0.
+- The UI redesign has unit/static/build verification only. No browser automation or visual viewport comparison was available to verify the rendered layout at mobile, tablet, and desktop sizes.

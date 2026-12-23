@@ -2,57 +2,54 @@
 
 ## Product purpose
 
-OC Work Done is a local-first toolbox for everyday tasks. Passport Photo Maker is the first tool. Uploaded images are processed by the loopback Java backend and are not retained by application code. No cloud processing, printing, database, or accounts are implemented.
+OC Work Done is a local-first productivity toolbox. Passport Photo Maker is the first tool. The Spring Boot server binds to loopback; the app has no accounts, database, printing, or cloud processing.
 
-## Current implementation status
+## Current implementation and release status
 
-Phases 1–7 cover architecture/documentation, full-stack foundation, crop and A4 engines, REST integration, responsive frontend, and local AI portrait background removal. Phase 8 audited the current tree and updated the frontend API URL guard and model checksum check. Frontend verification passes, but backend verification of the current tree is blocked by the Java 25/JDK 21 mismatch and inaccessible stale target artifacts. The Passport Photo workflow supports upload, manual crop, preview, optional local MODNet background replacement, user selection of original or generated crop, A4 layout, and PNG download. Automatic face detection remains unavailable; no concrete detector or model is installed. The module registry should continue to reflect the incomplete overall tool status.
+Phases 1–7 implementation is present. Phase 8 audit and Phase 9 release preparation are documented. A single-origin Spring Boot release profile and Windows launcher have been added, but the JAR was not built or tested because this environment has Java 8 on PATH instead of Java 25. **This is not a Version 1.0.0 release; release readiness is NOT READY.**
+
+Manual crop, optional locally installed MODNet background replacement, A4 layout and download exist. Automatic face detection remains unavailable and the tool registry reports `COMING_SOON`. Background removal must not be represented as guaranteed portrait quality.
+
+The latest UI redesign refreshed the presentation layer only. Shared visual tokens and semantic styles are in `frontend/src/styles.css`; the responsive app shell and dashboard markup are in `frontend/src/app/AppLayout.tsx` and `frontend/src/features/dashboard/DashboardPage.tsx`. Passport Photo workflow markup only received presentation class updates and a corrected footer sentence. The API client, feature state/hooks, event handlers, registry, and crop geometry were preserved.
 
 ## Important decisions
 
-- Modular monolith: Spring Boot REST and orchestration, pure Java crop/layout logic, React/TypeScript presentation.
-- `BackgroundRemover` is a replaceable feature port; `OnnxBackgroundRemover` isolates ONNX Runtime. The model session loads from an explicit local path, and processing code never downloads models.
-- MODNet photographic portrait matting ONNX is pinned by SHA-256 and license/provenance notes in `IMAGE_PROCESSING.md`. Model files are not committed and must be obtained with the explicit verification script.
-- Model inference is CPU-only, bounded to one concurrent call, and output masks are soft alpha composites. Users review results; quality is not guaranteed.
-- Default replacement blue is `#2563EB`. Background processing occurs after cropping and retains exact crop dimensions.
-- No real portrait quality review was performed because approved non-sensitive portrait fixtures were unavailable.
+- Modular monolith: Spring Boot orchestration/API, pure Java processing modules, React/TypeScript frontend.
+- The `release` Spring profile serves the built Vite assets from the JAR and forwards `/passport-photo` to `index.html`. Development still uses separate frontend/backend processes.
+- Windows preview uses loopback `127.0.0.1:8080`; this fixed port matches the production frontend API URL.
+- Java runtime and MODNet model are not bundled. The model has a pinned checksum, but third-party dataset provenance and redistribution review remain open.
+- No PWA was added; it cannot launch the local Java backend and is unnecessary for this launcher workflow.
+- Printing remains out of scope.
 
 ## Repository navigation
 
-- `backend/src/main/java/com/ocworkdone/passport/background/`: processing port, MODNet input transform, ONNX adapter, matte restoration, and compositing.
-- `backend/src/main/java/com/ocworkdone/passport/api/`: versioned REST endpoints and request/response DTOs.
-- `backend/src/main/java/com/ocworkdone/passport/application/`: orchestration for crop, background, and A4 operations.
-- `frontend/src/features/passport-photo/`: upload, crop, background review, and A4 workspace.
-- `frontend/src/api/`: typed API client.
-- `docs/API_CONTRACTS.md`: endpoint contracts and examples.
-- `docs/IMAGE_PROCESSING.md`: model provenance, preprocessing, measurements, and visual limitations.
-- `docs/TEST_REPORT.md`: phase-by-phase executed verification.
+- `backend/src/main/java/com/ocworkdone/passport/`: Passport Photo API, application services, processing engines and background adapter.
+- `backend/src/main/resources/application-release.yml`: production static resource and same-origin API settings.
+- `frontend/src/features/passport-photo/`: upload, manual crop, background review and A4 workflow.
+- `frontend/src/styles.css`: shared OC Work Done visual tokens and responsive component styling.
+- `scripts/build-release.ps1`: builds frontend and runs backend Maven Wrapper verification.
+- `scripts/package-windows.ps1`: assembles the Windows preview after a successful Java 25 build.
+- `docs/TEST_REPORT.md`: phase evidence and release gates.
+- `docs/INSTALLATION.md`, `docs/USER_GUIDE.md`, `docs/TROUBLESHOOTING.md`: preview user documentation.
 
-## Setup, build, and test
+## Build and run
 
-Use the Java version recorded in `backend/pom.xml`, Node 24 or 26, Git, and Maven Wrapper. From the repository root, install the model explicitly with `powershell -ExecutionPolicy Bypass -File .\scripts\download-modnet.ps1`; verify the output SHA-256 printed by the script. From `backend/`, run `\.mvnw.cmd spring-boot:run`. Set `OC_WORK_DONE_MODNET_PATH` if the model is outside `backend/models/`.
+Build and assemble with Java 25 and Node 24 or 26:
 
-From `backend/`, run `.\mvnw.cmd clean verify`. From `frontend/`, run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run format:check`, and `npm.cmd run build`. See `DEVELOPMENT_SETUP.md` and `TEST_REPORT.md` for environment-specific command caveats.
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\scripts\package-windows.ps1
+```
 
-## Known issues
+Run the assembled preview with `Start-OC-Work-Done.cmd`. Leave its console open and press Ctrl+C for shutdown. Details and limitations are in `docs/INSTALLATION.md`.
 
-- No automatic face detector is configured; face detection and automatic crop return `MODEL_UNAVAILABLE`.
-- Background model visual quality is unverified on real portraits; no decontamination/guided refinement has been added.
-- One synchronous ONNX inference is allowed at a time; the request waits on the permit and backend cancellation is not implemented.
-- The API currently accepts the default 413 × 531 crop for background processing.
-- System peak native memory and detailed processor model were unavailable to the test environment.
-- Full browser/device end-to-end testing is not available yet.
+Development still uses the separate commands in `docs/DEVELOPMENT_SETUP.md`. The current environment has Java 8 on PATH and Maven Wrapper bootstrap failure, so Phase 9 Java build/packaging could not be verified here.
 
-## Completed phases and current phase
+## Known issues and next task
 
-Phases 1–7 implementation work is present. Phase 8 audit is documented, but the current backend tree is not verified and release readiness is **NOT READY**. Frontend checks passed. See `docs/TEST_REPORT.md` for exact current evidence and blocked checks; older phase results there are historical.
+- Automatic face detection/automatic crop is unavailable.
+- No approved portrait set or browser E2E coverage verifies portrait quality or the complete workflow.
+- Current backend code and runtime model checksum check have no clean Java 25 verification from the Phase 8 environment.
+- Release profile, direct route refresh, launcher readiness/conflict/shutdown, offline behavior, and clean-machine install/uninstall remain untested.
+- Dependency notices are not a complete transitive inventory; model redistribution review is open.
 
-## Next recommended task
-
-First run `mvnw.cmd clean verify` on Java 25 in an environment able to clean `backend/target`, then address any current failures and rerun the model checksum/inference tests. After that, evaluate/install a local face detector and verify the complete workflow using approved non-sensitive portrait fixtures and browser automation. Do not package until the release checklist in `docs/TEST_REPORT.md` is resolved.
-
-## Outstanding decisions
-
-- Which local face detector/model and redistribution source to approve.
-- Which approved portrait fixtures can be used for hair, shoulder, and difficult-background review.
-- Whether the current MODNet quality is acceptable for the intended product after that visual review.
+Next, run the Windows package build with Java 25, test the JAR and launcher in a clean Windows VM, and resolve all release blockers before assigning 1.0.0. Do not publish externally without explicit approval.

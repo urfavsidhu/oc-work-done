@@ -1,6 +1,8 @@
 # Project Status
 
-**Current phase:** Phase 8 — Quality Assurance and Security Audit (audit documented; release readiness blocked)
+**Current task:** UI redesign and visual enhancement (presentation pass completed; feature workflow unchanged)
+
+**Release state:** Windows preview preparation exists in the local working tree, but release verification is blocked; this is not a 1.0.0 release.
 
 ## Implemented
 
@@ -28,7 +30,7 @@
 - Backend verification of the current worktree is blocked: the available JDK is 21 while the project targets Java 25; stale Java 25 class files also prevented incremental tests, and Maven clean could not remove the existing target directory.
 - The configured face detector remains unavailable. Browser end-to-end testing and approved portrait visual review have not been performed.
 - The frontend API client now rejects API base URLs outside loopback. Runtime model checksum validation was added but still needs Java verification.
-- Release readiness is **NOT READY**. See `TEST_REPORT.md` for the evidence matrix and checklist. Do not package until blockers are resolved.
+- Release readiness is **NOT READY**. See `TEST_REPORT.md` for the evidence matrix and checklist. Phase 9 prepares a preview package, but no release artifact was built.
 
 ## Remaining limitations
 
@@ -37,4 +39,22 @@
 - Only the default 35 × 45 mm preset is wired to the background endpoint.
 - Printing and other productivity tools are not implemented.
 
-**Next recommended task:** Run a clean Java 25 backend verification in a supported environment, then resolve detector/model and browser-test blockers before considering release packaging.
+## Phase 9 release preparation
+
+- Added the Spring Boot `release` profile to serve the built React assets from the same origin as the API and forward `/passport-photo` to the React entry point.
+- Added Windows build/package scripts and a launcher with fixed loopback port 8080, readiness polling, browser opening, duplicate-instance recognition, port conflict reporting, and Ctrl+C shutdown.
+- Added installation, user, troubleshooting, release notes, and dependency/model license preparation docs. The model and Java runtime are not bundled.
+- Frontend tests/lint/typecheck/format/build passed on 2026-12-23. Backend packaging could not be run: `java -version` reports Java 8.0.513 and Maven Wrapper bootstrap fails in this environment.
+- The JAR, clean-environment install, launch, direct route refresh, workflow, model inference, offline mode, and uninstall were not verified. No `artifacts` distribution was produced.
+- **Version decision:** remain at `0.1.0-SNAPSHOT`; do not label or publish as 1.0.0 until the Phase 8 checklist and Phase 9 release verification pass.
+- No PWA was added because it cannot launch the backend and does not improve this local launcher workflow.
+
+## UI redesign and visual enhancement
+
+- Refreshed the React shell, responsive navigation, dashboard hero and tool card, privacy panel, shared design tokens, buttons, fields, workflow stepper, and workspace surfaces.
+- Kept the typed tool registry, API client, async hooks, request/error states, and Passport Photo event handlers unchanged. Corrected the workspace footer copy to reflect optional local background removal.
+- Left `CropEditor` coordinate math, source-to-display scaling, aspect ratio, DOM dimensions, zoom behavior, pointer/keyboard controls, and component code unchanged. Styling only around its existing frame remains within the same 650 px maximum editor width.
+- Before and after frontend checks: 8 workflow tests, lint, typecheck, format check, and production build. Browser automation is not present, so actual viewport rendering and full upload-to-A4 interaction were not re-run in a browser.
+- Phase 7 is still incomplete: no face detector, and background-removal model/portrait quality remains limited as described above.
+
+**Next recommended task:** Run the release build on Java 25, test the single-origin JAR and Windows launcher in a clean Windows VM, and resolve the detector, license, browser-workflow, and security review blockers before considering Version 1.0.0.
