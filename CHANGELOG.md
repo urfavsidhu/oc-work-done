@@ -1,5 +1,14 @@
 # Changelog
 
+## Mandatory dashboard redesign correction (2026-12-24)
+
+- Replaced the accumulated dark/blue stylesheet and removed all old sidebar styling; the Passport Photo workspace now uses monochrome presentation styles while retaining its handlers and crop behavior.
+- Made the hero centered and compact without a large illustration, and moved search and category filters directly below it.
+- Made Passport Photo Maker's implemented status independent from backend processing availability. The static catalog and its filters render when the API is offline; only the compact connection indicator reports backend state.
+- Applied the requested initial 12-service order and made only Passport Photo Maker's featured card black.
+- Identified that the V2 branch is separate from `main`; no main-branch change or production deployment change was made.
+- Visual screenshots remain unverified because Edge headless failed before capture in this environment.
+
 ## Premium Productivity Toolbox Dashboard V2 (2026-12-24)
 
 - Replaced the sidebar landing shell with a responsive monochrome horizontal navigation and a new dashboard homepage.

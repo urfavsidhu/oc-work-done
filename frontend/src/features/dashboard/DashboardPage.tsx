@@ -13,42 +13,33 @@ import { HowItWorks } from './HowItWorks';
 
 export function DashboardPage() {
   const [backendTools, setBackendTools] = useState<ToolDescriptor[]>([]);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [reload, setReload] = useState(0);
   const catalog = useMemo(() => mergeBackendTools(toolCatalog, backendTools), [backendTools]);
   const { search, setSearch, category, setCategory, results } = useToolFilter(catalog);
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoadFailed(false);
     getTools(controller.signal)
       .then((response) => setBackendTools(response.tools))
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) setLoadFailed(true);
-      });
+      .catch(() => undefined);
     return () => controller.abort();
-  }, [reload]);
+  }, []);
 
   return (
     <div className="dashboard-page">
       <HeroSection />
 
-      {loadFailed && (
-        <div className="dashboard-error" role="status">
-          <p>Tool availability could not be checked. Planned services remain unavailable.</p>
-          <button
-            className="button-pill button-light"
-            onClick={() => setReload((value) => value + 1)}
-            type="button"
-          >
-            Retry connection
-          </button>
-        </div>
-      )}
+      <section
+        aria-label="Search and filter the tool catalog"
+        className="catalog-controls"
+        id="tools"
+      >
+        <ToolSearch onChange={setSearch} value={search} />
+        <CategoryFilter onChange={setCategory} selected={category} />
+      </section>
 
       <FeaturedTools tools={catalog} />
 
-      <section aria-labelledby="all-tools-title" className="catalog-section" id="tools">
+      <section aria-labelledby="all-tools-title" className="catalog-section">
         <div className="catalog-heading">
           <div className="section-heading">
             <p className="eyebrow">Your toolbox</p>
@@ -59,8 +50,6 @@ export function DashboardPage() {
             {results.length} {results.length === 1 ? 'tool' : 'tools'}
           </span>
         </div>
-        <ToolSearch onChange={setSearch} value={search} />
-        <CategoryFilter onChange={setCategory} selected={category} />
         {results.length > 0 ? (
           <div aria-live="polite" className="tool-grid">
             {results.map((tool) => (

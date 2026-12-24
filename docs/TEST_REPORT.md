@@ -1,5 +1,17 @@
 # Test and Verification Report
 
+## Mandatory Frontend Redesign Correction (2026-12-24)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| UI-C-01 | Identify why an old admin view could still be served | `main` and V2 point to different commits; V2 was pushed only to `premium-dashboard-v2` | PASS | `git branch -vv`; production/deployment tracking was not changed or asserted. |
+| UI-C-02 | Remove the stale dark theme from active frontend styles | Replaced the accumulated old stylesheet; no legacy sidebar, navy, blue, or dark color-scheme rules remain in `frontend/src` | PASS | Static `rg` audit and production bundle check. |
+| UI-C-03 | Catalog order, backend-independent catalog, and split implementation/connectivity status | First 12 ordering, catalog with no backend metadata, search/category fallback, and backend enrichment tested | PASS | `npm.cmd test`, dashboard catalog tests. |
+| UI-C-04 | Rendered desktop/mobile and state screenshots reviewed in a browser | No screenshot captured | BLOCKED | Microsoft Edge headless exited with a fatal GPU-process error before capture; no Playwright/browser automation is installed. |
+| UI-C-05 | Frontend tests and production build pass after correction | 16 tests passed; lint, typecheck, formatting, and production build passed | PASS | Final commands: `npm.cmd test`, `lint`, `typecheck`, `format:check`, and `build`; Node 24.16.0. |
+
+The only provided attachment was text; no current or expected reference image file was available to compare. Production deployment and `main` were left unchanged as required.
+
 ## Premium Productivity Toolbox Dashboard V2 (2026-12-24)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |
@@ -7,7 +19,7 @@
 | DB-V2-01 | Catalog IDs are unique and future entries are non-interactive | 37 catalog entries, unique IDs, planned entries have no routes | PASS | `npm.cmd test`, catalog tests. |
 | DB-V2-02 | Requested featured tools render in the requested order | Passport Photo Maker, Form Upload Ready, Smart Document Scanner, Signature Extractor | PASS | `npm.cmd test`, featured catalog order. |
 | DB-V2-03 | Search covers metadata and keywords; category and search combine | Name, description, category, keyword, combined-filter, and empty-state cases passed | PASS | `npm.cmd test`, `toolCatalog.test.ts`. |
-| DB-V2-04 | Backend availability remains authoritative for Passport Photo Maker | `AVAILABLE`, `COMING_SOON`, and `UNAVAILABLE` mappings passed | PASS | `npm.cmd test`; no backend/API contract changed. |
+| DB-V2-04 | Backend availability remains separate from Passport implementation status | Catalog stayed implemented/available while backend processing states mapped to a separate field | PASS | `npm.cmd test`; no backend/API contract changed. |
 | DB-V2-05 | Existing Passport Photo geometry tests remain green | 8 existing tests passed | PASS | `npm.cmd test`; crop math, source coordinates, image validation, and A4 capacity. |
 | DB-V2-06 | Frontend lint, strict typecheck, format, and production build pass | All four commands passed | PASS | `npm.cmd run lint`, `typecheck`, `format:check`, and `build` on Node 24.16.0. |
 | DB-V2-07 | Local API smoke confirms health, tool metadata, and CORS | Health request returned HTTP 401 | BLOCKED | Port 8080 is owned by `TNSLSNR` (Oracle listener, PID 2012), not the project backend. No application API result was verified. |

@@ -14,7 +14,7 @@ export function FeaturedTools({ tools }: { tools: readonly CatalogTool[] }) {
           .map((id) => tools.find((tool) => tool.id === id))
           .filter((tool): tool is CatalogTool => tool !== undefined)
           .map((tool) => (
-            <ToolCard featured key={tool.id} tool={tool} />
+            <ToolCard featured={tool.id === 'passport-photo-maker'} key={tool.id} tool={tool} />
           ))}
       </div>
     </section>

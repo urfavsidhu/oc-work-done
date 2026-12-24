@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+﻿import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ApiClientError,
@@ -25,7 +25,7 @@ import {
 
 const DEFAULT_PRESET: PhotoPreset = {
   id: '35x45mm',
-  displayName: '35 × 45 mm',
+  displayName: '35 Ã— 45 mm',
   widthMillimeters: 35,
   heightMillimeters: 45,
   dpi: 300,
@@ -165,7 +165,7 @@ export function PassportPhotoPage() {
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === 'AbortError')) {
           setPresetError(
-            'The backend preset list could not be loaded. The documented 35 × 45 mm default is shown.',
+            'The backend preset list could not be loaded. The documented 35 Ã— 45 mm default is shown.',
           );
         }
       });
@@ -489,12 +489,12 @@ export function PassportPhotoPage() {
       <div className="workspace-heading flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <Link className="workspace-back-link" to="/">
-            ← Dashboard
+            â† Dashboard
           </Link>
           <p className="eyebrow mt-5">Passport Photo Maker</p>
           <h1 className="workspace-title">Photo workspace</h1>
           <p className="workspace-intro">
-            Prepare a 35 × 45 mm photo and arrange it on an A4 sheet. Processing stays on this
+            Prepare a 35 Ã— 45 mm photo and arrange it on an A4 sheet. Processing stays on this
             device.
           </p>
         </div>
@@ -508,7 +508,7 @@ export function PassportPhotoPage() {
           <li
             key={label}
             aria-current={step === index + 1 ? 'step' : undefined}
-            className="flex items-center gap-2 text-xs font-semibold text-slate-400 sm:gap-3 sm:text-sm"
+            className="flex items-center gap-2 text-xs font-semibold text-neutral-600 sm:gap-3 sm:text-sm"
           >
             <span className={`step-number shrink-0 ${step === index + 1 ? 'active' : ''}`}>
               {index + 1}
@@ -519,7 +519,7 @@ export function PassportPhotoPage() {
       </ol>
 
       {presetError && (
-        <p className="panel-soft p-3 text-sm text-amber-200" role="status">
+        <p className="panel-soft p-3 text-sm text-amber-900" role="status">
           {presetError}
         </p>
       )}
@@ -528,16 +528,16 @@ export function PassportPhotoPage() {
           className="panel-soft flex flex-wrap items-center justify-between gap-3 p-3"
           role="status"
         >
-          <p aria-live="polite" className="text-sm text-slate-300">
+          <p aria-live="polite" className="text-sm text-neutral-600">
             {busy === 'file'
-              ? 'Reading image and orientation…'
+              ? 'Reading image and orientationâ€¦'
               : busy === 'detect'
-                ? 'Checking the image for faces…'
+                ? 'Checking the image for facesâ€¦'
                 : busy === 'crop'
-                  ? 'Rendering your photo locally…'
+                  ? 'Rendering your photo locallyâ€¦'
                   : busy === 'background'
-                    ? 'Removing the background locally…'
-                    : 'Building the A4 sheet locally…'}
+                    ? 'Removing the background locallyâ€¦'
+                    : 'Building the A4 sheet locallyâ€¦'}
           </p>
           <button className="btn-quiet" onClick={cancelRequest} type="button">
             Cancel request
@@ -546,7 +546,7 @@ export function PassportPhotoPage() {
       )}
       {processingError && (
         <div
-          className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
           role="alert"
         >
           <p className="font-semibold">Processing needs your attention</p>
@@ -557,7 +557,7 @@ export function PassportPhotoPage() {
       <section aria-labelledby="input-heading" className="panel workspace-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="eyebrow">Step 1 · Image input</p>
+            <p className="eyebrow">Step 1 Â· Image input</p>
             <h2 id="input-heading" className="mt-1 text-lg font-bold text-white">
               Choose a portrait
             </h2>
@@ -573,7 +573,7 @@ export function PassportPhotoPage() {
             <div
               role="button"
               tabIndex={0}
-              className={`upload-dropzone mt-5 flex min-h-48 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors ${dragActive ? 'border-blue-300 bg-blue-500/10' : 'border-slate-600 bg-slate-950/40 hover:border-slate-400 hover:bg-slate-900'}`}
+              className={`upload-dropzone mt-5 flex min-h-48 w-full flex-col items-center justify-center rounded-xl border border-dashed px-5 py-8 text-center transition-colors ${dragActive ? 'border-neutral-500 bg-neutral-100' : 'border-neutral-400 bg-neutral-100 hover:border-neutral-400 hover:bg-neutral-200'}`}
               onClick={() => inputRef.current?.click()}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
@@ -598,14 +598,14 @@ export function PassportPhotoPage() {
             >
               <span
                 aria-hidden="true"
-                className="grid size-12 place-items-center rounded-xl bg-blue-500/15 text-2xl text-blue-200"
+                className="grid size-12 place-items-center rounded-xl bg-neutral-100 text-2xl text-neutral-700"
               >
-                ↑
+                â†‘
               </span>
-              <span className="mt-4 font-semibold text-slate-100">
+              <span className="mt-4 font-semibold text-neutral-900">
                 Drop a photo here or browse files
               </span>
-              <span className="mt-1 text-sm text-slate-400">JPEG or PNG · Maximum 20 MiB</span>
+              <span className="mt-1 text-sm text-neutral-600">JPEG or PNG Â· Maximum 20 MiB</span>
             </div>
             <input
               ref={inputRef}
@@ -618,7 +618,7 @@ export function PassportPhotoPage() {
           </>
         ) : (
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_260px]">
-            <div className="source-preview-stage flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-950 p-3">
+            <div className="source-preview-stage flex min-h-56 items-center justify-center overflow-hidden rounded-xl border border-neutral-300 bg-neutral-100 p-3">
               <img
                 alt="Original uploaded portrait"
                 className="max-h-[420px] max-w-full rounded-lg object-contain"
@@ -627,12 +627,12 @@ export function PassportPhotoPage() {
             </div>
             <div className="flex flex-col justify-between gap-5">
               <div className="space-y-3 text-sm">
-                <p className="break-all font-medium text-slate-200">{file.name}</p>
-                <p className="text-slate-400">
-                  {sourceWidth} × {sourceHeight} px <span className="text-slate-600">·</span>{' '}
+                <p className="break-all font-medium text-neutral-700">{file.name}</p>
+                <p className="text-neutral-600">
+                  {sourceWidth} Ã— {sourceHeight} px <span className="text-neutral-600">Â·</span>{' '}
                   {(file.size / 1024 / 1024).toFixed(2)} MiB
                 </p>
-                <p className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-xs leading-5 text-slate-400">
+                <p className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-xs leading-5 text-neutral-600">
                   Image orientation is normalized before crop coordinates are sent. Your original
                   file is not saved by the app.
                 </p>
@@ -644,7 +644,7 @@ export function PassportPhotoPage() {
                   onClick={() => void runDetection()}
                   type="button"
                 >
-                  {busy === 'detect' ? 'Checking…' : 'Detect face'}
+                  {busy === 'detect' ? 'Checkingâ€¦' : 'Detect face'}
                 </button>
                 <button
                   className="btn-secondary"
@@ -677,15 +677,15 @@ export function PassportPhotoPage() {
         <section aria-labelledby="crop-heading" className="panel workspace-card">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div>
-              <p className="eyebrow">Step 2 · Crop editor</p>
+              <p className="eyebrow">Step 2 Â· Crop editor</p>
               <h2 id="crop-heading" className="mt-1 text-lg font-bold text-white">
                 Review your framing
               </h2>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-neutral-600">
                 The guide keeps the selected photo ratio. Move it to include the full face and chin.
               </p>
             </div>
-            <label className="flex items-center gap-2 text-sm text-slate-300">
+            <label className="flex items-center gap-2 text-sm text-neutral-600">
               Photo size
               <select
                 aria-label="Photo size preset"
@@ -707,7 +707,7 @@ export function PassportPhotoPage() {
               >
                 {presets.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.displayName} · {item.dpi} DPI
+                    {item.displayName} Â· {item.dpi} DPI
                   </option>
                 ))}
               </select>
@@ -735,20 +735,20 @@ export function PassportPhotoPage() {
                 sourceWidth={sourceWidth}
               />
               {detection && detection.detections.length > 1 && (
-                <fieldset className="mt-4 rounded-lg border border-slate-700 p-3">
-                  <legend className="px-1 text-sm font-semibold text-slate-200">
+                <fieldset className="mt-4 rounded-lg border border-neutral-300 p-3">
+                  <legend className="px-1 text-sm font-semibold text-neutral-700">
                     Choose a face
                   </legend>
                   <div className="flex flex-wrap gap-2">
                     {detection.detections.map((face, index) => (
                       <button
                         aria-pressed={selectedFace === index}
-                        className={`rounded-lg border px-3 py-2 text-sm ${selectedFace === index ? 'border-blue-400 bg-blue-500/20 text-blue-100' : 'border-slate-600 text-slate-300'}`}
+                        className={`rounded-lg border px-3 py-2 text-sm ${selectedFace === index ? 'border-neutral-800 bg-neutral-100 text-neutral-900' : 'border-neutral-400 text-neutral-600'}`}
                         key={index}
                         onClick={() => setSelectedFace(index)}
                         type="button"
                       >
-                        Face {index + 1} · {Math.round(face.confidence * 100)}%
+                        Face {index + 1} Â· {Math.round(face.confidence * 100)}%
                       </button>
                     ))}
                   </div>
@@ -760,38 +760,38 @@ export function PassportPhotoPage() {
                 <h3 className="font-semibold text-white">Photo settings</h3>
                 <dl className="mt-3 space-y-2 text-sm">
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Size</dt>
+                    <dt className="text-neutral-600">Size</dt>
                     <dd>
-                      {preset.widthMillimeters} × {preset.heightMillimeters} mm
+                      {preset.widthMillimeters} Ã— {preset.heightMillimeters} mm
                     </dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Resolution</dt>
+                    <dt className="text-neutral-600">Resolution</dt>
                     <dd>{preset.dpi} DPI</dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt className="text-slate-400">Output</dt>
+                    <dt className="text-neutral-600">Output</dt>
                     <dd>
-                      {preset.outputWidthPixels} × {preset.outputHeightPixels} px
+                      {preset.outputWidthPixels} Ã— {preset.outputHeightPixels} px
                     </dd>
                   </div>
                 </dl>
-                <p className="mt-3 border-t border-slate-700 pt-3 text-xs leading-5 text-slate-400">
-                  The crop uses {sourceWidth} × {sourceHeight} oriented source pixels.
+                <p className="mt-3 border-t border-neutral-300 pt-3 text-xs leading-5 text-neutral-600">
+                  The crop uses {sourceWidth} Ã— {sourceHeight} oriented source pixels.
                   Low-resolution crops are rejected by the backend.
                 </p>
               </div>
               <div className="panel-soft space-y-3 p-4">
                 <h3 className="font-semibold text-white">Local background removal</h3>
-                <p className="text-xs leading-5 text-slate-400">
+                <p className="text-xs leading-5 text-neutral-600">
                   Runs on this computer with a locally installed model. Review the result; edge
                   quality can vary by photo.
                 </p>
-                <label className="flex items-center justify-between gap-3 text-sm text-slate-300">
+                <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
                   Background color
                   <input
                     aria-label="Replacement background color"
-                    className="h-10 w-14 cursor-pointer rounded border border-slate-600 bg-slate-900 p-1"
+                    className="h-10 w-14 cursor-pointer rounded border border-neutral-400 bg-neutral-100 p-1"
                     onChange={(event) => updateBackgroundColor(event.currentTarget.value)}
                     type="color"
                     value={backgroundColor}
@@ -804,34 +804,34 @@ export function PassportPhotoPage() {
                   type="button"
                 >
                   {busy === 'background'
-                    ? 'Removing background…'
+                    ? 'Removing backgroundâ€¦'
                     : backgroundBlob
                       ? 'Reprocess background'
                       : 'Remove background'}
                 </button>
                 {!croppedBlob && (
-                  <p className="text-xs text-slate-500">Create and review a crop first.</p>
+                  <p className="text-xs text-neutral-500">Create and review a crop first.</p>
                 )}
               </div>
               {detection?.warnings.map((warning) => (
                 <p
-                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100"
+                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-900"
                   key={warning}
                 >
                   {warningText(warning)}
                 </p>
               ))}
               {detection?.detections.map((face, index) => (
-                <p className="text-xs text-slate-400" key={`confidence-${index}`}>
+                <p className="text-xs text-neutral-600" key={`confidence-${index}`}>
                   Face {index + 1}: {Math.round(face.confidence * 100)}% confidence
                 </p>
               ))}
               {cropResolutionIsLow && (
                 <p
-                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-100"
+                  className="rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-xs leading-5 text-amber-900"
                   role="status"
                 >
-                  The selected crop is below {preset.outputWidthPixels} ×{' '}
+                  The selected crop is below {preset.outputWidthPixels} Ã—{' '}
                   {preset.outputHeightPixels} px. Choose a higher-resolution image or enlarge the
                   crop frame.
                 </p>
@@ -846,7 +846,7 @@ export function PassportPhotoPage() {
                 onClick={() => void renderCrop('MANUAL')}
                 type="button"
               >
-                {busy === 'crop' ? 'Rendering photo…' : 'Create manual crop'}
+                {busy === 'crop' ? 'Rendering photoâ€¦' : 'Create manual crop'}
               </button>
               <button
                 className="btn-secondary w-full"
@@ -857,7 +857,7 @@ export function PassportPhotoPage() {
                 Use automatic crop
               </button>
               {!detection && (
-                <p className="text-xs leading-5 text-slate-500">
+                <p className="text-xs leading-5 text-neutral-500">
                   Run face detection to see whether automatic framing is available. Manual crop
                   works independently.
                 </p>
@@ -869,16 +869,16 @@ export function PassportPhotoPage() {
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                 <img
                   alt="Rendered passport photo crop preview"
-                  className="h-[160px] w-[124px] rounded-md border border-slate-600 bg-white object-contain"
+                  className="h-[160px] w-[124px] rounded-md border border-neutral-400 bg-white object-contain"
                   src={cropUrl}
                 />
                 <div className="flex-1">
                   <p className="font-semibold text-emerald-100">Crop preview ready</p>
-                  <p className="mt-1 text-sm text-slate-300">
-                    {preset.outputWidthPixels} × {preset.outputHeightPixels} pixels. Review the
+                  <p className="mt-1 text-sm text-neutral-600">
+                    {preset.outputWidthPixels} Ã— {preset.outputHeightPixels} pixels. Review the
                     face, chin, and framing before continuing.
                   </p>
-                  <p className="mt-2 text-xs text-slate-500">Background has not been changed.</p>
+                  <p className="mt-2 text-xs text-neutral-500">Background has not been changed.</p>
                 </div>
                 <button
                   className="btn-primary"
@@ -900,17 +900,17 @@ export function PassportPhotoPage() {
           <h2 id="background-result-heading" className="mt-1 text-lg font-bold text-white">
             Review local result
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-neutral-600">
             The original crop is retained. Choose which version to use on the A4 sheet.
           </p>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <figure className="panel-soft flex flex-col items-center gap-2 p-4">
               <img
                 alt="Original passport crop"
-                className="max-h-80 w-auto border border-slate-600 bg-white"
+                className="max-h-80 w-auto border border-neutral-400 bg-white"
                 src={cropUrl}
               />
-              <figcaption className="text-sm text-slate-300">Original crop</figcaption>
+              <figcaption className="text-sm text-neutral-600">Original crop</figcaption>
               <button
                 aria-pressed={!useBackgroundResult}
                 className="btn-secondary"
@@ -923,10 +923,10 @@ export function PassportPhotoPage() {
             <figure className="panel-soft flex flex-col items-center gap-2 p-4">
               <img
                 alt="Passport crop with locally replaced background"
-                className="max-h-80 w-auto border border-slate-600 bg-white"
+                className="max-h-80 w-auto border border-neutral-400 bg-white"
                 src={backgroundUrl}
               />
-              <figcaption className="text-sm text-slate-300">Replacement preview</figcaption>
+              <figcaption className="text-sm text-neutral-600">Replacement preview</figcaption>
               <button
                 aria-pressed={useBackgroundResult}
                 className="btn-primary"
@@ -937,7 +937,7 @@ export function PassportPhotoPage() {
               </button>
             </figure>
           </div>
-          <p aria-live="polite" className="mt-3 text-sm text-blue-200">
+          <p aria-live="polite" className="mt-3 text-sm text-neutral-700">
             {useBackgroundResult
               ? 'Background result selected for the A4 sheet.'
               : 'Original crop selected for the A4 sheet.'}
@@ -948,11 +948,11 @@ export function PassportPhotoPage() {
       {croppedBlob && cropUrl && (
         <section aria-labelledby="layout-heading" className="panel workspace-card">
           <div>
-            <p className="eyebrow">Step 3 · A4 sheet</p>
+            <p className="eyebrow">Step 3 Â· A4 sheet</p>
             <h2 id="layout-heading" className="mt-1 text-lg font-bold text-white">
               Arrange your photos
             </h2>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-neutral-600">
               The backend places each photo at its configured size without stretching.
             </p>
           </div>
@@ -962,11 +962,11 @@ export function PassportPhotoPage() {
                 {sheetUrl ? (
                   <img
                     alt="Generated A4 photo sheet preview"
-                    className="max-h-[620px] max-w-full border border-slate-600 bg-white shadow-lg"
+                    className="max-h-[620px] max-w-full border border-neutral-400 bg-white shadow-lg"
                     src={sheetUrl}
                   />
                 ) : (
-                  <div className="flex aspect-[210/297] max-h-[430px] w-full max-w-[305px] flex-col border border-slate-500 bg-white text-slate-900 shadow-lg">
+                  <div className="flex aspect-[210/297] max-h-[430px] w-full max-w-[305px] flex-col border border-neutral-500 bg-white text-neutral-900 shadow-lg">
                     <div
                       aria-hidden="true"
                       className="flex w-full flex-col"
@@ -985,7 +985,7 @@ export function PassportPhotoPage() {
                           {row.map((index) => (
                             <img
                               alt=""
-                              className="h-auto border border-slate-300"
+                              className="h-auto border border-neutral-300"
                               key={index}
                               src={cropUrl}
                               style={{
@@ -999,7 +999,7 @@ export function PassportPhotoPage() {
                   </div>
                 )}
               </div>
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-neutral-500">
                 {sheetUrl
                   ? 'Generated PNG preview from the local backend.'
                   : 'Approximate placement preview. Generate the sheet to confirm server validation and rendering.'}
@@ -1008,7 +1008,7 @@ export function PassportPhotoPage() {
             <div className="space-y-4">
               <div className="panel-soft space-y-4 p-4">
                 <h3 className="font-semibold text-white">Sheet settings</h3>
-                <label className="block text-sm text-slate-300">
+                <label className="block text-sm text-neutral-600">
                   Number of photos{' '}
                   <input
                     className="field mt-1"
@@ -1019,7 +1019,7 @@ export function PassportPhotoPage() {
                     value={quantity}
                   />
                 </label>
-                <label className="block text-sm text-slate-300">
+                <label className="block text-sm text-neutral-600">
                   Photos per row{' '}
                   <input
                     className="field mt-1"
@@ -1033,7 +1033,7 @@ export function PassportPhotoPage() {
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-sm text-slate-300">
+                  <label className="text-sm text-neutral-600">
                     Horizontal gap (mm)
                     <input
                       className="field mt-1"
@@ -1046,7 +1046,7 @@ export function PassportPhotoPage() {
                       value={layout.horizontalSpacingMm}
                     />
                   </label>
-                  <label className="text-sm text-slate-300">
+                  <label className="text-sm text-neutral-600">
                     Vertical gap (mm)
                     <input
                       className="field mt-1"
@@ -1060,7 +1060,7 @@ export function PassportPhotoPage() {
                     />
                   </label>
                 </div>
-                <label className="block text-sm text-slate-300">
+                <label className="block text-sm text-neutral-600">
                   Top margin (mm)
                   <input
                     className="field mt-1"
@@ -1073,35 +1073,35 @@ export function PassportPhotoPage() {
                     value={layout.topMarginMm}
                   />
                 </label>
-                <div className="rounded-lg border border-slate-700 bg-slate-900 p-3 text-sm">
-                  <p className="font-semibold text-slate-200">A4 capacity</p>
-                  <p className="mt-1 text-slate-400">
+                <div className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-sm">
+                  <p className="font-semibold text-neutral-700">A4 capacity</p>
+                  <p className="mt-1 text-neutral-600">
                     {layoutValuesValid
-                      ? `${capacity.configuredColumns} columns × ${capacity.rows} rows = ${capacity.total} photos`
+                      ? `${capacity.configuredColumns} columns Ã— ${capacity.rows} rows = ${capacity.total} photos`
                       : 'Enter valid layout measurements to calculate capacity.'}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-neutral-500">
                     Default sheet uses 5 columns, 5 rows, 3 mm gaps, and 10 mm top and bottom
                     margins.
                   </p>
                 </div>
                 {quantityExceedsCapacity && (
-                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                  <p className="text-sm leading-5 text-amber-900" role="alert">
                     The selected quantity or row width exceeds the current sheet capacity.
                   </p>
                 )}
                 {!layoutValuesValid && (
-                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                  <p className="text-sm leading-5 text-amber-900" role="alert">
                     Enter a valid number in every layout setting.
                   </p>
                 )}
                 {!Number.isInteger(quantity) && (
-                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                  <p className="text-sm leading-5 text-amber-900" role="alert">
                     Enter a whole number of photos.
                   </p>
                 )}
                 {layoutWarning && (
-                  <p className="text-sm leading-5 text-amber-200" role="alert">
+                  <p className="text-sm leading-5 text-amber-900" role="alert">
                     {layoutWarning}
                   </p>
                 )}
@@ -1118,7 +1118,7 @@ export function PassportPhotoPage() {
                   onClick={() => void renderSheet()}
                   type="button"
                 >
-                  {busy === 'layout' ? 'Building A4 preview…' : 'Generate A4 preview'}
+                  {busy === 'layout' ? 'Building A4 previewâ€¦' : 'Generate A4 preview'}
                 </button>
               </div>
               {sheetUrl && (
@@ -1135,7 +1135,7 @@ export function PassportPhotoPage() {
         </section>
       )}
 
-      <p className="text-center text-xs leading-5 text-slate-500">
+      <p className="text-center text-xs leading-5 text-neutral-500">
         No printing or remote processing. Background removal is local and optional when its model is
         installed.
       </p>

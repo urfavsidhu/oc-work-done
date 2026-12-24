@@ -2,20 +2,26 @@ import type { ToolDescriptor } from '../../api/types';
 
 export type ToolCategory = 'Documents' | 'Images' | 'Students' | 'Office' | 'Creators';
 export type CatalogAvailability = 'available' | 'coming-soon' | 'beta' | 'disabled';
+export type ImplementationStatus = 'implemented' | 'planned';
 export type ToolIconName = 'image' | 'document' | 'student' | 'office' | 'creator';
 
-export interface CatalogTool {
+interface CatalogToolMetadata {
   id: string;
   name: string;
   description: string;
   category: ToolCategory;
   icon: ToolIconName;
+  implementationStatus: ImplementationStatus;
   status: CatalogAvailability;
-  route?: string;
+  backendAvailability: CatalogAvailability | 'unknown';
   keywords: string[];
   featured: boolean;
   sortOrder: number;
 }
+
+export type CatalogTool =
+  | (CatalogToolMetadata & { implementationStatus: 'implemented'; route: string })
+  | (CatalogToolMetadata & { implementationStatus: 'planned'; route?: never });
 
 const planned = (
   id: string,
@@ -32,20 +38,24 @@ const planned = (
   description,
   category,
   icon,
+  implementationStatus: 'planned',
   status: 'coming-soon',
+  backendAvailability: 'unknown',
   keywords,
   featured,
   sortOrder,
 });
 
-export const toolCatalog: CatalogTool[] = [
+const toolDefinitions: CatalogTool[] = [
   {
     id: 'passport-photo-maker',
     name: 'Passport Photo Maker',
     description: 'Prepare correctly sized passport photos and arrange them on an A4 sheet.',
     category: 'Images',
     icon: 'image',
-    status: 'coming-soon',
+    implementationStatus: 'implemented',
+    status: 'available',
+    backendAvailability: 'unknown',
     route: '/passport-photo',
     keywords: ['passport', 'photo', 'crop', 'a4', 'image'],
     featured: true,
@@ -380,6 +390,34 @@ export const toolCatalog: CatalogTool[] = [
   ),
 ];
 
+const requestedInitialOrder = [
+  'passport-photo-maker',
+  'form-upload-ready',
+  'smart-document-scanner',
+  'signature-extractor',
+  'smart-pdf-organizer',
+  'background-remover',
+  'assignment-formatter',
+  'receipt-to-excel',
+  'subtitle-generator',
+  'bulk-image-processor',
+  'bulk-certificate-generator',
+  'audio-cleaner',
+];
+const priorityIds = new Set(requestedInitialOrder);
+const initialTools = requestedInitialOrder.flatMap((id) => {
+  const tool = toolDefinitions.find((candidate) => candidate.id === id);
+  return tool ? [tool] : [];
+});
+const remainingTools = toolDefinitions
+  .filter((tool) => !priorityIds.has(tool.id))
+  .sort((first, second) => first.sortOrder - second.sortOrder);
+
+export const toolCatalog = [...initialTools, ...remainingTools].map((tool, index) => ({
+  ...tool,
+  sortOrder: index + 1,
+}));
+
 export const categories = [
   'All Tools',
   'Documents',
@@ -403,13 +441,15 @@ export function filterTools(
   category: ToolCategoryFilter,
 ): CatalogTool[] {
   const query = search.trim().toLocaleLowerCase();
-  return tools.filter((tool) => {
-    const inCategory = category === 'All Tools' || tool.category === category;
-    const searchable = [tool.name, tool.description, tool.category, ...tool.keywords]
-      .join(' ')
-      .toLocaleLowerCase();
-    return inCategory && (!query || searchable.includes(query));
-  });
+  return tools
+    .filter((tool) => {
+      const inCategory = category === 'All Tools' || tool.category === category;
+      const searchable = [tool.name, tool.description, tool.category, ...tool.keywords]
+        .join(' ')
+        .toLocaleLowerCase();
+      return inCategory && (!query || searchable.includes(query));
+    })
+    .sort((first, second) => first.sortOrder - second.sortOrder);
 }
 export function mergeBackendTools(
   catalog: readonly CatalogTool[],
@@ -419,7 +459,7 @@ export function mergeBackendTools(
   return catalog.map((tool) => {
     const backendTool = authoritative.get(tool.id);
     if (!backendTool) return tool;
-    const status: CatalogAvailability =
+    const backendAvailability: CatalogAvailability =
       backendTool.availability === 'AVAILABLE'
         ? 'available'
         : backendTool.availability === 'UNAVAILABLE'
@@ -431,8 +471,7 @@ export function mergeBackendTools(
       name: backendTool.displayName,
       description: backendTool.description,
       category,
-      route: backendTool.route || tool.route,
-      status,
+      backendAvailability,
     };
   });
 }

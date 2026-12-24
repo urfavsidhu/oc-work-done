@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
+﻿import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { FaceDetection, ManualCrop } from '../../api/types';
 import { sourceDeltaFromPointer } from './workflow';
 
@@ -105,7 +105,7 @@ export function CropEditor({
     <div className="space-y-3">
       <div
         ref={editorRef}
-        className="relative mx-auto max-w-full overflow-hidden rounded-xl bg-slate-950"
+        className="relative mx-auto max-w-full overflow-hidden rounded-xl bg-neutral-100"
         style={{ aspectRatio: `${sourceWidth} / ${sourceHeight}`, width: 'min(100%, 650px)' }}
       >
         <img
@@ -166,8 +166,8 @@ export function CropEditor({
           }}
           tabIndex={0}
         >
-          <span className="pointer-events-none absolute left-2 top-2 rounded bg-slate-950/75 px-1.5 py-1 text-[10px] font-semibold text-white">
-            35 × 45 mm
+          <span className="pointer-events-none absolute left-2 top-2 rounded bg-neutral-950/75 px-1.5 py-1 text-[10px] font-semibold text-white">
+            35 Ã— 45 mm
           </span>
           <button
             aria-label="Resize crop frame. Arrow keys enlarge or reduce while keeping the photo ratio."
@@ -193,9 +193,9 @@ export function CropEditor({
           />
         </div>
       </div>
-      <p className="text-center text-xs leading-5 text-slate-400">
+      <p className="text-center text-xs leading-5 text-neutral-600">
         Drag the frame to move it. Use the lower-right handle to resize. Keyboard: arrows move,
-        Shift + arrows move farther, + / − resize.
+        Shift + arrows move farther, + / âˆ’ resize.
       </p>
     </div>
   );

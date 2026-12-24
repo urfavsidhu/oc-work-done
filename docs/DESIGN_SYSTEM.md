@@ -15,7 +15,7 @@ Tokens are centralized in `frontend/src/styles.css` under `:root`.
 | Primary text | `#111111` | Headings and primary actions |
 | Secondary text | `#737373` | Supporting copy |
 | Muted text | `#A3A3A3` | De-emphasized detail |
-| Border | `#E8E8E8` | Card and section boundaries |
+| Border | `#E5E5E5` | Card and section boundaries |
 | Icon background | `#F2F2F2` | Monochromatic icon circles |
 | Featured card | `#111111` | Highlighted service cards |
 

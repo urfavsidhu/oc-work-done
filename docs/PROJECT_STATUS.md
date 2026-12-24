@@ -60,11 +60,11 @@
 ## Premium Productivity Toolbox Dashboard V2
 
 - Replaced the sidebar dashboard shell with a responsive horizontal navigation header, mobile menu, backend status strip, and footer.
-- Added a monochrome dashboard hero with original decorative workflow illustration, typed 37-entry service catalog, featured services, instant text search, combined category filters, empty state, how-it-works steps, and factual product benefits.
-- Only the existing Passport Photo workspace has a route. Its live name, description, route, and availability are merged from `GET /api/tools`; listed future services remain Coming Soon and have no processing interfaces.
+- Replaced the accumulated dark/blue stylesheet with one light monochrome design system, centered compact hero, horizontal navigation, and no sidebar or hero illustration. Added a typed 37-entry catalog, featured services, instant search, combined categories, support sections, and the requested first 12 service order.
+- The local catalog renders without `GET /api/tools`. Passport Photo Maker has independent `implemented` status and an Available workspace route; backend processing availability is stored separately. Future services remain Coming Soon with no processing interfaces. A backend outage no longer hides cards, displays a blocking banner, or blocks search/filtering.
 - Added frontend architecture, design-system, catalog, and tool-addition documentation. The Passport Photo API client and workflow handlers, crop calculations, and backend are unchanged.
 - Vercel deployment was not configured. The existing local API client/origin policy still permits only loopback API calls, so a hosted Vercel page is not integrated with the local Java backend.
-- Frontend verification passed: 14/14 tests, lint, strict typecheck, format check, and production build. Browser-based mobile/tablet/desktop rendering and upload-to-A4 E2E were not run because browser automation is not configured.
+- Frontend verification after the mandatory correction passed: 16/16 tests, lint, strict typecheck, format check, and production build. Microsoft Edge headless could not capture screenshots because its GPU process exited fatally; no browser E2E/viewport comparison or upload-to-A4 run was completed.
 - Local API smoke could not verify this backend: port 8080 is occupied by an Oracle `TNSLSNR` process and returned HTTP 401.
 - Phase 7 face detection limitations, optional model requirements, and Phase 9 release blockers remain unchanged.
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { getHealth } from '../../api/client';
 
 type ConnectionState = 'checking' | 'connected' | 'disconnected';
@@ -17,17 +17,17 @@ export function BackendConnectionStatus() {
   }, []);
 
   const label = {
-    checking: 'Checking backend…',
+    checking: 'Checking backendâ€¦',
     connected: 'Backend connected',
     disconnected: 'Backend offline',
   }[state];
 
   const color =
     state === 'connected'
-      ? 'text-emerald-300'
+      ? 'text-green-800'
       : state === 'disconnected'
-        ? 'text-amber-300'
-        : 'text-slate-400';
+        ? 'text-amber-800'
+        : 'text-neutral-600';
   return (
     <p aria-live="polite" className={`flex items-center gap-2 text-xs ${color}`}>
       <span aria-hidden="true" className="status-dot" />

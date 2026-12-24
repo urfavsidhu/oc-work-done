@@ -10,8 +10,10 @@ const statusLabel: Record<CatalogTool['status'], string> = {
 };
 
 export function ToolCard({ tool, featured = false }: { tool: CatalogTool; featured?: boolean }) {
-  const currentPassportWorkspace = tool.id === 'passport-photo-maker' && tool.route;
-  const canOpen = Boolean(tool.route) && tool.status !== 'disabled';
+  const canOpen =
+    tool.implementationStatus === 'implemented' &&
+    Boolean(tool.route) &&
+    tool.status !== 'disabled';
 
   return (
     <article className={`tool-card ${featured ? 'tool-card-featured' : ''}`}>
@@ -31,7 +33,7 @@ export function ToolCard({ tool, featured = false }: { tool: CatalogTool; featur
             className="tool-card-link"
             to={tool.route!}
           >
-            {currentPassportWorkspace ? 'Open workspace' : 'Open tool'}
+            Open Tool
             <span aria-hidden="true" className="button-arrow">
               ↗
             </span>
