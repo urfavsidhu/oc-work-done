@@ -1,5 +1,21 @@
 # Test and Verification Report
 
+## Premium Productivity Toolbox Dashboard V2 (2026-12-24)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| DB-V2-01 | Catalog IDs are unique and future entries are non-interactive | 37 catalog entries, unique IDs, planned entries have no routes | PASS | `npm.cmd test`, catalog tests. |
+| DB-V2-02 | Requested featured tools render in the requested order | Passport Photo Maker, Form Upload Ready, Smart Document Scanner, Signature Extractor | PASS | `npm.cmd test`, featured catalog order. |
+| DB-V2-03 | Search covers metadata and keywords; category and search combine | Name, description, category, keyword, combined-filter, and empty-state cases passed | PASS | `npm.cmd test`, `toolCatalog.test.ts`. |
+| DB-V2-04 | Backend availability remains authoritative for Passport Photo Maker | `AVAILABLE`, `COMING_SOON`, and `UNAVAILABLE` mappings passed | PASS | `npm.cmd test`; no backend/API contract changed. |
+| DB-V2-05 | Existing Passport Photo geometry tests remain green | 8 existing tests passed | PASS | `npm.cmd test`; crop math, source coordinates, image validation, and A4 capacity. |
+| DB-V2-06 | Frontend lint, strict typecheck, format, and production build pass | All four commands passed | PASS | `npm.cmd run lint`, `typecheck`, `format:check`, and `build` on Node 24.16.0. |
+| DB-V2-07 | Local API smoke confirms health, tool metadata, and CORS | Health request returned HTTP 401 | BLOCKED | Port 8080 is owned by `TNSLSNR` (Oracle listener, PID 2012), not the project backend. No application API result was verified. |
+| DB-V2-08 | Dashboard navigation, keyboard behavior, and responsive viewports are browser-verified | Not run | NOT RUN | No browser E2E or viewport test setup is configured; CSS and semantic markup were reviewed only. |
+| DB-V2-09 | Passport Photo upload-to-A4 workflow is regression-tested in browser | Not run | NOT RUN | Existing processing code was not changed; no browser-driven workflow test was available. |
+
+V2 changed frontend presentation and catalog discovery only. It did not change Java source, REST contracts, API transport logic, crop calculations, or image processing.
+
 ## UI redesign and visual enhancement (2026-12-23)
 
 | ID    | Expected result                                                                                                           | Actual result                                               | Status               | Evidence / limitation                                                                                                                                                                      |

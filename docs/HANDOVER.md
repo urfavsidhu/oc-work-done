@@ -12,6 +12,10 @@ Manual crop, optional locally installed MODNet background replacement, A4 layout
 
 The latest UI redesign refreshed the presentation layer only. Shared visual tokens and semantic styles are in `frontend/src/styles.css`; the responsive app shell and dashboard markup are in `frontend/src/app/AppLayout.tsx` and `frontend/src/features/dashboard/DashboardPage.tsx`. Passport Photo workflow markup only received presentation class updates and a corrected footer sentence. The API client, feature state/hooks, event handlers, registry, and crop geometry were preserved.
 
+Dashboard V2 is being developed on branch `premium-dashboard-v2`, based on the clean `main` checkpoint. It adds the monochrome service discovery homepage, responsive horizontal navigation, typed catalog, search/category filtering, and support sections. Catalog entries do not represent implementations. The static planned entries have no route; Passport Photo metadata and availability are merged from the backend, and its existing workspace remains the only tool route. API behavior and crop logic remain unchanged. See `FRONTEND_ARCHITECTURE.md`, `DESIGN_SYSTEM.md`, `TOOL_CATALOG.md`, and `ADDING_NEW_TOOLS.md` for the new UI boundaries.
+
+Vercel deployment remains unconfigured. The browser API client accepts loopback addresses only and the backend origin allowlist does not include a hosted Vercel origin. Do not claim hosted integration until this separately approved privacy/security architecture issue is addressed.
+
 ## Important decisions
 
 - Modular monolith: Spring Boot orchestration/API, pure Java processing modules, React/TypeScript frontend.

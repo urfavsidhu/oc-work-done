@@ -1,24 +1,27 @@
 # OC Work Done Frontend
 
-React 19, strict TypeScript, Vite, Tailwind CSS, React Router, ESLint, and Prettier provide the responsive local application UI.
+React 19, TypeScript strict mode, Vite, Tailwind CSS, React Router, ESLint, and Prettier provide the browser UI. Dashboard V2 presents the planned productivity catalog in a responsive monochrome layout. A card in the catalog is not evidence that a service has been implemented.
 
-## Visual system
+## Dashboard and service catalog
 
-The dashboard and Passport Photo workspace share the dark navy/slate and blue OC Work Done palette. Reusable surface, field, button, status, navigation, and layout styles are centralized in `src/styles.css` as design tokens and semantic component classes. The shell adapts from a compact horizontal mobile navigation to a sticky desktop sidebar. Motion is restrained and reduced-motion preferences are respected.
+The shared responsive header, backend connection indicator, and footer live in `src/app/AppLayout.tsx`. Routes are composed in `src/app/App.tsx`. Dashboard components, catalog metadata, filtering, and tests live in `src/features/dashboard/`. The Passport Photo workspace remains under `src/features/passport-photo/` and keeps its existing API client, workflow state, and crop coordinate calculations.
 
-The visual redesign changes presentation only. The typed tool registry, API client, Dashboard data loading, Passport Photo state/hooks, crop geometry and coordinate mapping remain the existing implementations. Crop editor visual changes are limited to styling; its image box remains sized by the same source aspect ratio and 650 px maximum width.
+The typed catalog includes 37 proposed services. All planned services have no route and display a neutral Coming Soon state. The existing Passport Photo Maker card can open its real workspace, while its availability label is synchronized from the backend. The backend currently reports `COMING_SOON` because automatic face detection is unavailable; the existing manual crop, optional local background model, and A4 preview workflows remain available as described below.
 
-## Workspace flow
+Search instantly checks tool name, description, category, and keywords. Search and the five category filters are combined. A clear action and empty-results state are provided. Feature cards, how-it-works steps, benefit copy, and the local SVG hero illustration do not claim future processing features are working.
 
-1. Choose or drop a JPEG/PNG (up to 20 MiB); the browser validates the oriented dimensions and shows the source preview.
-2. Review a fixed-ratio 35 × 45 mm crop. Drag or resize it with pointer controls, or focus the crop and use arrow keys. Shift + arrow moves farther; plus/minus resizes. The browser submits integer coordinates in the EXIF-oriented source raster to the backend manual crop API.
-3. Review the rendered 413 × 531 crop. Configure quantity, row width, gaps, and top margin, then request a real A4 render from the backend and preview/download its PNG.
+## Passport Photo workflow
 
-Face detection is connected to the API. The current Java runtime has no detector model, so the interface reports `MODEL_UNAVAILABLE` and leaves manual cropping available. It does not guess a face. The tool registry therefore retains the backend's `COMING_SOON` availability. After creating a crop, users may run local MODNet background removal, choose a solid color, compare original/result, accept or restore the original, and send the selected crop to A4 layout. The background model must be explicitly installed as documented in [Image Processing](../docs/IMAGE_PROCESSING.md). Processing stays on the local backend; quality is photo-dependent and must be reviewed. Printing is not implemented.
+1. Choose or drop a JPEG/PNG (up to 20 MiB); the browser validates oriented dimensions and shows the source preview.
+2. Review a fixed-ratio 35 × 45 mm crop. Drag or resize it with pointer controls, or use the existing keyboard crop controls. The browser submits integer coordinates in the EXIF-oriented source raster.
+3. Review the rendered crop. Configure quantity, row width, gaps, and top margin, then request a real A4 render and preview/download its PNG.
+4. Optionally run local MODNet background removal after the model has been explicitly installed. Review, accept, reject, or restore the result before A4 layout.
 
-The frontend API base is configured with `VITE_API_BASE_URL` (default `http://127.0.0.1:8080/api`). Requests are cancellable in the browser, stale responses are ignored, and temporary image object URLs are revoked when replaced or cleared. Aborting a fetch does not guarantee cancellation of synchronous work already running in the backend.
+Automatic face detection remains unavailable and does not guess a face. Background-removal quality must be reviewed. Printing is not implemented.
 
-Face detection remains unavailable when no detector is configured. The interface reports the backend result and allows the existing manual crop workflow. Local MODNet background removal is optional and requires the separately installed model; this redesign does not add or complete Phase 7 processing.
+## Privacy and hosting
+
+When run locally, photo processing uses the local Java backend. The frontend API client rejects API base URLs outside loopback addresses. The brief mentions Vercel hosting, but no Vercel configuration or hosted-origin authorization was added; a Vercel page cannot currently call this backend under its configured origin restrictions. Do not advertise the hosted frontend/backend combination as integrated.
 
 ## Commands
 
@@ -32,6 +35,6 @@ npm.cmd run build
 npm.cmd run smoke:api
 ```
 
-`npm.cmd test` uses Node's built-in test runner (Node 24+) for deterministic crop-ratio, source-coordinate mapping, image-validation, and A4-capacity tests. Backend crop/layout and failure cases are covered by Spring MockMvc tests. Browser interaction across viewport sizes and visual portrait review still require a browser test setup and approved non-sensitive photos.
+Tests cover deterministic crop geometry, source-coordinate mapping, image validation, A4 capacity, catalog filtering, and metadata merging. Browser end-to-end interaction and viewport rendering are not currently automated.
 
-See [Development Setup](../docs/DEVELOPMENT_SETUP.md), [API Contracts](../docs/API_CONTRACTS.md), and [Privacy and Security](../docs/PRIVACY_AND_SECURITY.md).
+See [Frontend Architecture](../docs/FRONTEND_ARCHITECTURE.md), [Design System](../docs/DESIGN_SYSTEM.md), [Tool Catalog](../docs/TOOL_CATALOG.md), and [Adding New Tools](../docs/ADDING_NEW_TOOLS.md).

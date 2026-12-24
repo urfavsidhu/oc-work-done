@@ -1,6 +1,6 @@
 # Project Status
 
-**Current task:** UI redesign and visual enhancement (presentation pass completed; feature workflow unchanged)
+**Current task:** Premium Productivity Toolbox Dashboard V2 (implemented on `premium-dashboard-v2`; frontend redesign and service discovery only)
 
 **Release state:** Windows preview preparation exists in the local working tree, but release verification is blocked; this is not a 1.0.0 release.
 
@@ -56,5 +56,16 @@
 - Left `CropEditor` coordinate math, source-to-display scaling, aspect ratio, DOM dimensions, zoom behavior, pointer/keyboard controls, and component code unchanged. Styling only around its existing frame remains within the same 650 px maximum editor width.
 - Before and after frontend checks: 8 workflow tests, lint, typecheck, format check, and production build. Browser automation is not present, so actual viewport rendering and full upload-to-A4 interaction were not re-run in a browser.
 - Phase 7 is still incomplete: no face detector, and background-removal model/portrait quality remains limited as described above.
+
+## Premium Productivity Toolbox Dashboard V2
+
+- Replaced the sidebar dashboard shell with a responsive horizontal navigation header, mobile menu, backend status strip, and footer.
+- Added a monochrome dashboard hero with original decorative workflow illustration, typed 37-entry service catalog, featured services, instant text search, combined category filters, empty state, how-it-works steps, and factual product benefits.
+- Only the existing Passport Photo workspace has a route. Its live name, description, route, and availability are merged from `GET /api/tools`; listed future services remain Coming Soon and have no processing interfaces.
+- Added frontend architecture, design-system, catalog, and tool-addition documentation. The Passport Photo API client and workflow handlers, crop calculations, and backend are unchanged.
+- Vercel deployment was not configured. The existing local API client/origin policy still permits only loopback API calls, so a hosted Vercel page is not integrated with the local Java backend.
+- Frontend verification passed: 14/14 tests, lint, strict typecheck, format check, and production build. Browser-based mobile/tablet/desktop rendering and upload-to-A4 E2E were not run because browser automation is not configured.
+- Local API smoke could not verify this backend: port 8080 is occupied by an Oracle `TNSLSNR` process and returned HTTP 401.
+- Phase 7 face detection limitations, optional model requirements, and Phase 9 release blockers remain unchanged.
 
 **Next recommended task:** Run the release build on Java 25, test the single-origin JAR and Windows launcher in a clean Windows VM, and resolve the detector, license, browser-workflow, and security review blockers before considering Version 1.0.0.
