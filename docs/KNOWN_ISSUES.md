@@ -21,3 +21,5 @@ Current state after Phase 9 release preparation:
 - The MODNet model is excluded. Its upstream model license is Apache-2.0, but third-party dataset provenance/redistribution review is unresolved. Exact transitive dependency notices are also not yet generated.
 - Clean-environment installation, full upload-to-A4 workflow, model inference, offline behavior, and uninstall remain unverified. The preview must not be represented as Version 1.0.0.
 - The UI redesign has unit/static/build verification only. No browser automation or visual viewport comparison was available to verify the rendered layout at mobile, tablet, and desktop sizes.
+- Dashboard V2 also lacks browser-level visual and keyboard testing. Its responsive behavior has CSS breakpoints and reduced-motion styles, but mobile/tablet/desktop rendering and no-overflow behavior have not been empirically checked in a browser.
+- Vercel frontend hosting is mentioned in the V2 brief, but no deployment configuration or hosted-origin support exists. The current frontend and Java API intentionally constrain calls to loopback; Vercel-to-local API integration is not verified or supported.

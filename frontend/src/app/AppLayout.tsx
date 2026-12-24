@@ -1,98 +1,84 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, Outlet } from 'react-router-dom';
 import { BackendConnectionStatus } from '../features/shared/BackendConnectionStatus';
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  `nav-link ${isActive ? 'nav-link-active' : ''}`;
-
 export function AppLayout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  function closeMenu() {
+    setMenuOpen(false);
+  }
+
   return (
-    <div className="app-shell">
+    <div className="site-shell">
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <aside className="app-sidebar">
-        <div className="brand-lockup">
-          <NavLink aria-label="OC Work Done dashboard" className="brand-link" to="/">
+      <header className="site-header">
+        <div className="site-header-inner">
+          <Link aria-label="OC Work Done home" className="brand-link" onClick={closeMenu} to="/">
             <span aria-hidden="true" className="brand-mark">
               OC
             </span>
-            <span className="brand-copy">
-              <span className="brand-name">OC Work Done</span>
-              <span className="brand-tagline">Everyday tasks. One click away.</span>
-            </span>
-          </NavLink>
-          <div className="sidebar-connection">
-            <BackendConnectionStatus />
-          </div>
+            <span className="brand-name">OC Work Done</span>
+          </Link>
+          <button
+            aria-controls="primary-navigation"
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            className="mobile-menu-toggle"
+            onClick={() => setMenuOpen((open) => !open)}
+            type="button"
+          >
+            <span />
+            <span />
+          </button>
+          <nav
+            aria-label="Main navigation"
+            className={`site-nav ${menuOpen ? 'site-nav-open' : ''}`}
+            id="primary-navigation"
+          >
+            <Link onClick={closeMenu} to="/">
+              Home
+            </Link>
+            <a href="/#tools" onClick={closeMenu}>
+              All Tools
+            </a>
+            <a href="/#how-it-works" onClick={closeMenu}>
+              How It Works
+            </a>
+            <a className="nav-cta" href="/#tools" onClick={closeMenu}>
+              Explore Tools <span aria-hidden="true">↗</span>
+            </a>
+          </nav>
         </div>
-
-        <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation" className="primary-nav">
-          <NavLink className={navClass} end to="/">
-            <svg aria-hidden="true" className="nav-icon" fill="none" viewBox="0 0 24 24">
-              <path
-                d="m3.5 10 8.5-7 8.5 7v9.25a1.25 1.25 0 0 1-1.25 1.25h-5.5v-6h-3.5v6h-5.5A1.25 1.25 0 0 1 3.5 19.25V10Z"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.7"
-              />
-            </svg>
-            <span>Dashboard</span>
-          </NavLink>
-          <NavLink className={navClass} to="/passport-photo">
-            <svg aria-hidden="true" className="nav-icon" fill="none" viewBox="0 0 24 24">
-              <rect
-                height="16"
-                rx="2.2"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                width="16"
-                x="4"
-                y="4"
-              />
-              <circle cx="12" cy="10" r="2.5" stroke="currentColor" strokeWidth="1.6" />
-              <path
-                d="M7.5 18c.7-2.4 2.2-3.6 4.5-3.6s3.8 1.2 4.5 3.6"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeWidth="1.6"
-              />
-            </svg>
-            <span>Passport Photo</span>
-          </NavLink>
-        </nav>
-
-        <div className="sidebar-footnote">
-          <span aria-hidden="true" className="privacy-icon">
-            <svg fill="none" viewBox="0 0 24 24">
-              <path
-                d="M7 10V7a5 5 0 0 1 10 0v3m-11 0h12a1 1 0 0 1 1 1v9H5v-9a1 1 0 0 1 1-1Zm6 4v2"
-                stroke="currentColor"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="1.6"
-              />
-            </svg>
-          </span>
-          <p>Private, local processing on this device.</p>
-        </div>
-      </aside>
-
-      <div className="app-content">
-        <header className="mobile-topbar">
-          <span className="topbar-label">LOCAL WORKSPACE</span>
+      </header>
+      <div className="connection-strip">
+        <div className="connection-strip-inner">
+          <span>Everyday tasks. One click away.</span>
           <BackendConnectionStatus />
-        </header>
-        <main id="main-content" className="app-main">
-          <Outlet />
-        </main>
-        <footer className="app-footer">
-          <span>OC Work Done</span>
-          <span aria-hidden="true" className="footer-divider" />
-          <span>Local by design</span>
-        </footer>
+        </div>
       </div>
+      <main id="main-content" className="site-main">
+        <Outlet />
+      </main>
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <Link aria-label="OC Work Done home" className="brand-link footer-brand" to="/">
+            <span aria-hidden="true" className="brand-mark">
+              OC
+            </span>
+            <span className="brand-name">OC Work Done</span>
+          </Link>
+          <p>Everyday tasks. One click away.</p>
+          <nav aria-label="Footer navigation" className="footer-nav">
+            <Link to="/">Home</Link>
+            <a href="/#tools">All Tools</a>
+            <a href="/#how-it-works">How It Works</a>
+          </nav>
+          <small>© {new Date().getFullYear()} OC Work Done</small>
+        </div>
+      </footer>
     </div>
   );
 }

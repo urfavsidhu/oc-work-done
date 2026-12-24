@@ -1,5 +1,13 @@
 # Changelog
 
+## Premium Productivity Toolbox Dashboard V2 (2026-12-24)
+
+- Replaced the sidebar landing shell with a responsive monochrome horizontal navigation and a new dashboard homepage.
+- Added a decorative original workflow illustration, typed 37-service discovery catalog, featured cards, combined text/category filtering, clear and empty states, how-it-works section, and product benefits.
+- Registered no new processing routes. Planned services remain Coming Soon; Passport Photo availability continues to follow backend metadata and the real existing workspace remains accessible.
+- Added frontend architecture, design system, tool catalog, and new-tool workflow documentation. Backend, API transport, and photo-processing logic were not changed.
+- Browser viewport/E2E checks and hosted Vercel integration remain unverified.
+
 ## UI redesign and visual enhancement (2026-12-23)
 
 - Refreshed the responsive application shell, dashboard, navigation, tool card, privacy panel, and Passport Photo workspace surfaces using centralized design tokens.

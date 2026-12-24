@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/features/passport-photo/workflow.test.ts",
+    "test": "node --experimental-strip-types --test src/features/passport-photo/workflow.test.ts src/features/dashboard/toolCatalog.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "smoke:api": "node --env-file-if-exists=.env.local ../scripts/verify-local-api.mjs"
