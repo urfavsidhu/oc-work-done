@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, Passport Photo Maker, local YuNet face detection and MODNet background removal, deterministic A4 layout, and a print-ready PDF workflow. Photos stay on the user's device.
+OC Work Done is a local-first productivity toolbox. Its Java/Spring Boot API and React frontend support local processing by default and an explicitly configured, consent-gated HTTPS cloud backend. The Passport Photo Maker uses YuNet, MODNet, deterministic A4 layout, and PDF output when the required models are installed.
 
 ## Stack
 
@@ -74,8 +74,8 @@ Generate full-resolution and preview A4 sheets with synthetic illustrated portra
 
 ## Passport Photo workflow
 
-The workspace starts one-click local processing after a valid JPEG/PNG is selected. It uses YuNet detection, crop framing, local MODNet background composition, a 25-copy A4 sheet, and PDF output. Detection/model failures stop the automated pipeline and leave the manual workflow available. See [Frontend documentation](frontend/README.md) and [API Contracts](docs/API_CONTRACTS.md).
+The workspace starts one-click processing after a valid JPEG/PNG is selected in local mode. With an HTTPS cloud API configured, the photo remains in the browser until the user explicitly consents to remote processing. YuNet detection, crop framing, MODNet background composition, a 25-copy A4 sheet, and PDF output require both model files. Missing-model errors are explicit. See [Frontend documentation](frontend/README.md), [API Contracts](docs/API_CONTRACTS.md), and [Deployment](docs/DEPLOYMENT.md).
 
 ## Scope and privacy
 
-The local API accepts multipart photos and processes them in memory/request-scoped temporary storage. No database or remote processing is included. Print uses the user's browser print dialog from the generated A4 PDF; it never prints silently. Install both pinned local models before automatic processing. Review photo framing and background edges and verify printer scaling is set to A4 actual size / 100%. Photo processing must remain local; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).
+The backend does not intentionally persist images or log request bodies. Local mode stays on-device; cloud mode sends images to the configured Render service after consent. No database or remote AI service is used. Print opens the browser dialog from the generated A4 PDF, never silent printing. Review framing and background edges, and choose A4 actual size / 100%. See [Privacy and Security](docs/PRIVACY_AND_SECURITY.md).

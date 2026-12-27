@@ -65,6 +65,8 @@ Open the local Vite address printed by the command, normally `http://localhost:5
 | `OC_WORK_DONE_DEV_ORIGIN` | `http://localhost:5173` | The single allowed browser origin in the `dev` profile. |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:18080/api` | Frontend API base URL; set in `frontend/.env.local`. |
 
+For Vercel, set `VITE_API_BASE_URL` to the actual Render HTTPS API base ending in `/api`; never set it to a secret-bearing URL. The frontend has no localhost fallback in production. Cloud mode uses `SPRING_PROFILES_ACTIVE=cloud`, Render's injected `PORT`, exact `OC_WORK_DONE_ALLOWED_ORIGINS`, and exact `OC_WORK_DONE_ALLOWED_HOSTS`. Backend environment values must be supplied by the host/runtime; Spring does not automatically load arbitrary `.env` files. Full hosting steps and model setup are in [Deployment](DEPLOYMENT.md).
+
 CORS is limited to `/api/**`, `GET`/`POST`/`OPTIONS`, and `Accept`/`Content-Type` headers, with credentials disabled. API requests also validate exact `Origin`, loopback `Host`, and cross-site Fetch Metadata. Multipart uploads are capped at 20 MiB per file and 25 MiB per request. These are local protections, not a complete defense against all local web threats; see [Privacy and Security](PRIVACY_AND_SECURITY.md). Do not set origins to `*`.
 
 ## Verification commands
@@ -95,4 +97,4 @@ The versioned multipart photo APIs are covered by MockMvc integration tests in `
 
 ## Current scope
 
-The dashboard and responsive Passport Photo workspace call the local Java API. YuNet face detection and MODNet background replacement use the included ONNX Runtime dependency with manually installed, checksum-verified model files. Model files are not committed or downloaded during processing. Manual crop remains available when face detection cannot confidently choose a face. Printing is not part of the current release profile.
+The dashboard and responsive Passport Photo workspace use the local API by default. YuNet face detection and MODNet background replacement require checksum-verified model files. Models are not committed or downloaded during photo processing. A remote API mode requires visible consent before image transmission. Manual crop remains available when detection cannot safely choose a face. The browser print dialog operates from the generated A4 PDF.

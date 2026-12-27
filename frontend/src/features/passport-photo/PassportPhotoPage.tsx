@@ -7,6 +7,10 @@ import {
   cropPhoto,
   detectFaces,
   getPresets,
+  getApiMode,
+  grantCloudPhotoConsent,
+  hasCloudPhotoConsent,
+  isCloudApiConfigured,
   removePhotoBackground,
 } from '../../api/client';
 import type {
@@ -68,7 +72,7 @@ const WARNING_LABELS: Record<string, string> = {
   LAYOUT_INPUT_PIXELS_EXCEEDED: 'The combined photo data exceeds the local processing limit.',
   REQUEST_TOO_LARGE: 'The upload exceeds the local request limit.',
   BACKGROUND_MODEL_UNAVAILABLE:
-    'The local portrait model is unavailable or invalid. Install the documented model and restart the backend.',
+    'The configured portrait model is unavailable or invalid. Check the model setup and restart the backend.',
   BACKGROUND_PROCESSING_BUSY: 'Local portrait processing was interrupted. Please try again.',
   IMAGE_TOO_LARGE: 'The image is larger than the supported file limit.',
   IMAGE_DIMENSIONS_EXCEEDED: 'The image dimensions exceed the supported limit.',
@@ -94,8 +98,8 @@ function apiMessage(error: unknown): string {
   if (!(error instanceof ApiClientError)) return 'The image could not be processed. Try again.';
   if (error.code && WARNING_LABELS[error.code]) return WARNING_LABELS[error.code];
   if (error.status === 403)
-    return 'The local API rejected this page origin. Check the configured development origin.';
-  if (error.status === 413) return 'The upload is larger than the local API allows.';
+    return 'The API rejected this page origin. Check the configured development or production origin.';
+  if (error.status === 413) return 'The upload is larger than the configured backend allows.';
   if (error.status === 422)
     return 'The request cannot fit the selected layout. Review the settings below.';
   return error.message;
@@ -123,6 +127,7 @@ function clearController(controller: MutableRefObject<AbortController | null>): 
 }
 
 export function PassportPhotoPage() {
+  const apiMode = getApiMode();
   const [preset, setPreset] = useState(DEFAULT_PRESET);
   const [presets, setPresets] = useState<PhotoPreset[]>([DEFAULT_PRESET]);
   const [presetError, setPresetError] = useState('');
@@ -151,6 +156,7 @@ export function PassportPhotoPage() {
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
   const [quantity, setQuantity] = useState(25);
   const [layoutWarning, setLayoutWarning] = useState('');
+  const [cloudConsentVersion, setCloudConsentVersion] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const detectController = useRef<AbortController | null>(null);
   const cropController = useRef<AbortController | null>(null);
@@ -271,12 +277,13 @@ export function PassportPhotoPage() {
     const version = requestVersion.current;
     setBusy('file');
     setFileError('');
+    const maximumFileMiB = isCloudApiConfigured() ? 8 : 20;
+    if (nextFile.size > maximumFileMiB * 1024 * 1024) {
+      setFileError(`The image must be ${maximumFileMiB} MiB or smaller for this backend.`);
+      setBusy(null);
+      return;
+    }
     if (!isSupportedImage(nextFile)) {
-      if (nextFile.size > 20 * 1024 * 1024) {
-        setFileError('The image must be 20 MiB or smaller.');
-        setBusy(null);
-        return;
-      }
       setFileError('Choose a JPEG or PNG image.');
       setBusy(null);
       return;
@@ -298,6 +305,16 @@ export function PassportPhotoPage() {
       setSourceHeight(dimensions.height);
       setCrop(initialCrop(dimensions.width, dimensions.height, aspectRatio));
       setStep(2);
+      if (apiMode === 'misconfigured') {
+        setBusy(null);
+        setProcessingError('The API address is not configured correctly. Set VITE_API_BASE_URL to the local API for development or the HTTPS Render API for production. The photo has not been sent.');
+        return;
+      }
+      if (isCloudApiConfigured() && !hasCloudPhotoConsent()) {
+        setBusy(null);
+        setProcessingError('This app is configured for cloud processing. The selected photo has not been sent. Review the notice below and confirm before processing.');
+        return;
+      }
       setBusy('auto');
       const controller = clearController(autoController);
       try {
@@ -518,6 +535,11 @@ export function PassportPhotoPage() {
   function printSheet() {
     if (!pdfUrl) return;
     const frame = document.createElement('iframe');
+    let fallbackTimer: number | undefined;
+    const cleanup = () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      frame.remove();
+    };
     frame.title = 'Print-ready A4 passport photo sheet';
     frame.style.position = 'fixed';
     frame.style.width = '0';
@@ -525,9 +547,32 @@ export function PassportPhotoPage() {
     frame.style.border = '0';
     frame.src = pdfUrl;
     frame.onload = () => {
-      window.setTimeout(() => frame.contentWindow?.print(), 250);
+      const printWindow = frame.contentWindow;
+      if (!printWindow) {
+        cleanup();
+        setProcessingError('The print preview could not be opened. Download the PDF and print it from a PDF viewer.');
+        return;
+      }
+      printWindow.addEventListener('afterprint', cleanup, { once: true });
+      fallbackTimer = window.setTimeout(() => {
+        printWindow.removeEventListener('afterprint', cleanup);
+        cleanup();
+      }, 5 * 60 * 1000);
+      window.setTimeout(() => {
+        try {
+          printWindow.focus();
+          printWindow.print();
+        } catch {
+          printWindow.removeEventListener('afterprint', cleanup);
+          cleanup();
+          setProcessingError('The print dialog could not be opened. Download the PDF and print it from a PDF viewer.');
+        }
+      }, 250);
     };
-    frame.onafterprint = () => frame.remove();
+    frame.onerror = () => {
+      cleanup();
+      setProcessingError('The print preview could not be loaded. Download the PDF and print it from a PDF viewer.');
+    };
     document.body.append(frame);
   }
 
@@ -552,13 +597,16 @@ export function PassportPhotoPage() {
           <p className="eyebrow mt-5">Passport Photo Maker</p>
           <h1 className="workspace-title">One Photo. All Done.</h1>
           <p className="workspace-intro">
-            Prepare a 35 × 45 mm photo and arrange it on an A4 sheet. Processing stays on this
-            device.
+            {apiMode === 'cloud'
+              ? 'Upload your photo and get a print-ready A4 sheet. Processing runs on the configured cloud backend.'
+              : apiMode === 'local'
+                ? 'Upload your photo and get a print-ready A4 sheet. Processing stays on this device.'
+                : 'Set the API address before processing. The selected photo will remain in this browser.'}
           </p>
         </div>
         <div className="mode-pill self-start md:self-auto" aria-live="polite">
           <span className="status-dot" aria-hidden="true" />
-          {busy === 'auto' ? 'Processing locally' : sheetUrl ? 'Ready to review' : 'Local processing'}
+          {busy === 'auto' ? (apiMode === 'cloud' ? 'Processing on cloud backend' : 'Processing locally') : sheetUrl ? 'Ready to review' : apiMode === 'cloud' ? 'Cloud backend' : apiMode === 'local' ? 'Local processing' : 'API not configured'}
         </div>
       </div>
 
@@ -591,7 +639,9 @@ export function PassportPhotoPage() {
             {busy === 'file'
               ? 'Reading image and orientation…'
               : busy === 'auto'
-                ? 'Finding a face, preparing the photo, and building the A4 sheet locally…'
+                ? isCloudApiConfigured()
+                  ? 'Sending the consented photo to the backend and preparing the A4 result…'
+                  : 'Finding a face, preparing the photo, and building the A4 sheet locally…'
               : busy === 'detect'
                 ? 'Checking the image for faces…'
                 : busy === 'crop'
@@ -631,6 +681,16 @@ export function PassportPhotoPage() {
         </div>
         {!file ? (
           <>
+            {apiMode === 'cloud' && (
+              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+                Cloud mode is configured. Your photo stays in this browser until you explicitly confirm sending it to the remote backend. Do not continue if you want local-only processing.
+              </p>
+            )}
+            {apiMode === 'misconfigured' && (
+              <p className="mt-4 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm leading-6 text-rose-950" role="alert">
+                The API address is missing or invalid. Set `VITE_API_BASE_URL` to a loopback API for local development or the Render HTTPS API for production. No photo will be sent until this is fixed.
+              </p>
+            )}
             <div
               role="button"
               tabIndex={0}
@@ -667,7 +727,7 @@ export function PassportPhotoPage() {
                 Drop your portrait here
               </span>
               <span className="mt-1 text-sm text-neutral-600">or choose a file to process automatically</span>
-              <span className="mt-1 text-sm text-neutral-600">JPEG or PNG · Maximum 20 MiB</span>
+              <span className="mt-1 text-sm text-neutral-600">JPEG or PNG · Maximum {isCloudApiConfigured() ? '8' : '20'} MiB</span>
             </div>
             <input
               ref={inputRef}
@@ -695,8 +755,9 @@ export function PassportPhotoPage() {
                   {(file.size / 1024 / 1024).toFixed(2)} MiB
                 </p>
                 <p className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-xs leading-5 text-neutral-600">
-                  Image orientation is normalized before crop coordinates are sent. Your original
-                  file is not saved by the app.
+                  Image orientation is normalized before crop coordinates are sent. {isCloudApiConfigured()
+                    ? 'After consent, the photo is processed by the configured remote backend and is not intentionally persisted by the application.'
+                    : 'Your original file is not saved by the app.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -726,6 +787,17 @@ export function PassportPhotoPage() {
                 />
               </div>
             </div>
+          </div>
+        )}
+        {file && isCloudApiConfigured() && !hasCloudPhotoConsent() && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" key={cloudConsentVersion}>
+            <h3 className="font-semibold">Confirm remote photo processing</h3>
+            <p className="mt-1 leading-6">This image will be sent over HTTPS to the configured Render backend for detection and processing. The service does not intentionally save photos, but request processing and temporary memory are remote. Continue only if you consent.</p>
+            <button className="btn-primary mt-3" disabled={busy !== null} onClick={() => {
+              grantCloudPhotoConsent();
+              setCloudConsentVersion((value) => value + 1);
+              void acceptFile(file);
+            }} type="button">I consent and process this photo</button>
           </div>
         )}
         {fileError && (
@@ -846,7 +918,9 @@ export function PassportPhotoPage() {
               <div className="panel-soft space-y-3 p-4">
                 <h3 className="font-semibold text-neutral-900">Local background removal</h3>
                 <p className="text-xs leading-5 text-neutral-600">
-                  Runs on this computer with a locally installed model. Review the result; edge
+                  {isCloudApiConfigured()
+                    ? 'Runs on the configured backend with its installed model. Review the result; edge'
+                    : 'Runs on this computer with a locally installed model. Review the result; edge'}
                   quality can vary by photo.
                 </p>
                 <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
@@ -1206,7 +1280,9 @@ export function PassportPhotoPage() {
       )}
 
       <p className="text-center text-xs leading-5 text-neutral-500">
-        Photos stay on this device. Review the crop and background edges before downloading.
+        {isCloudApiConfigured()
+          ? 'Cloud processing sends photos to the configured backend after consent. Review framing and background edges before downloading.'
+          : 'Photos stay on this device. Review the crop and background edges before downloading.'}
       </p>
     </section>
   );

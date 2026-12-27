@@ -1,0 +1,13 @@
+.git
+.github
+.vscode
+.idea
+target
+models
+output
+*.log
+*.tmp
+.env
+.env.*
+!.env.example
+Dockerfile*

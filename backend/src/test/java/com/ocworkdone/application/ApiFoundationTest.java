@@ -13,7 +13,10 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "oc-work-done.face.model-path=target/test-missing-yunet.onnx",
+        "oc-work-done.background.model-path=target/test-missing-modnet.onnx"
+})
 @AutoConfigureMockMvc
 class ApiFoundationTest {
 

@@ -1,32 +1,37 @@
 # Privacy and Security
 
-## Requirements
+## Processing modes and photo consent
 
-Portrait photographs can contain sensitive personal data. Processing is local to the user's computer. Photos are not sent to external servers, analytics, cloud storage, or remote AI services. The application has no persistent photo store and does not log image contents, request bodies, filenames, personal information, or sensitive metadata.
+Local mode is the default for development and the Windows preview. The Java backend binds to loopback and processes photos on the same computer. It does not send photos to analytics, cloud storage, or a remote AI provider.
 
-## Local API boundary
+When the frontend is built with a non-loopback `VITE_API_BASE_URL`, it identifies the remote backend and will not send a photo until the user confirms. Consent exists only in the current page's memory and is reset by reload/navigation that remounts the module. Detection, crop, background, layout, and one-click endpoints all enforce the consent gate in the frontend client. Only HTTPS remote URLs are allowed. Vercel hosts static frontend assets; the photo is sent directly from the browser to the explicitly configured Render backend.
 
-The server binds to `127.0.0.1`. A servlet filter checks API `Host` and `Origin` before multipart parsing: Host must be `localhost` or `127.0.0.1`; a supplied Origin must exactly match the configured `OC_WORK_DONE_DEV_ORIGIN`; `Sec-Fetch-Site: cross-site` is rejected. Origin-less local command-line clients are supported. CORS allows only the configured origin and the API's read/write methods, without credentials.
+Cloud mode means the selected photograph and derived images are transmitted to and processed by the configured backend. The application does not intentionally persist photos or log request bodies, names, pixels, or image content. Multipart requests above the configured threshold may use framework-managed temporary files, which are cleaned by Spring after request handling. Render uses an ephemeral filesystem on the Free plan, but platform-level network/service metadata may still be processed under Render's terms. Do not upload a photo unless the user has consented to this remote handling.
 
-These controls reduce browser-based cross-origin risk but do not provide authentication or fully prevent DNS rebinding. A per-session request capability/CSRF mechanism and deployment threat review remain open.
+## Local request protection
 
-The frontend API client also validates its configured base URL as HTTP(S) on a loopback hostname before sending requests. This prevents a mistaken or malicious `VITE_API_BASE_URL` from directing photo requests to a remote host. It has static and build verification only; browser-level network interception has not been tested in the Phase 8 audit.
+- Local profile binds to `127.0.0.1`; it validates loopback Host, exact configured local Origin, and rejects `Sec-Fetch-Site: cross-site`.
+- The API uses bounded multipart request sizes and decoded image limits. The local image maximum is 20 MiB / 40 million pixels.
+- CORS is narrowly configured and credentials are disabled. CORS is not a complete local-web security boundary; no per-session API capability/authentication exists.
 
-## Request limits and data lifecycle
+## Cloud request protection
 
-- Spring multipart maximum: 20 MiB per file and 25 MiB per request. Tomcat request workers, connections, and queued accepts are capped in the application configuration.
-- Spring may use a temporary file above its 1 MiB memory threshold; the multipart resolver owns and removes request temp files after handling. Application code does not copy uploads into persistent locations.
-- Decoded images are limited to 8000 × 8000 and 40 million pixels. JPEG/PNG format is identified from content.
-- Layout accepts at most 25 photos, caps decoded tile pixels cumulatively, sheet raster size at 20 million pixels, and encoded PNG response size at 32 MiB.
-- Processing is synchronous. Image/raster references are flushed/released after response generation. The frontend can abort fetch requests, but this does not guarantee cancellation of backend work already in progress.
-- Generated crops and sheets are binary responses with `Cache-Control: no-store`; the server does not retain outputs.
+- Cloud profile is opt-in and binds to `0.0.0.0` on `${PORT:8080}`. It requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`; configure the actual Vercel origin and Render service hostname. Do not use wildcards.
+- The filter validates the direct Host header and exact Origin before multipart/controller processing. It does not trust `Forwarded` or `X-Forwarded-*` headers. Valid cross-site browser requests are accepted only for configured origins; preflight supports GET, POST, OPTIONS and only required headers. Credentials are disabled.
+- Cloud upload limits are 8 MiB per image, 12 MiB per request, and 8 million decoded pixels, with 4000-pixel side bounds. Tomcat has two worker threads and a four-request accept queue. A global per-instance semaphore permits one active Passport Photo POST at a time and returns 429 when busy.
+- There is no user-level rate limiter, authentication, or per-session request capability. Direct clients can call the public API; Host/Origin/CORS are not authentication. Do not treat these settings as a complete public-service abuse defense.
+- Java uses a 45% maximum heap ratio in Docker to leave headroom for native ONNX and Java2D allocations. This is a conservative starting limit, not a measured guarantee that a free Render instance can complete model inference.
 
-## Errors and logging
+## Models and dependencies
 
-Errors do not echo input values, image names, filesystem paths, stack traces, pixels, or model internals. Multipart DTOs and file objects are not logged. Unexpected processing exceptions return a generic `INTERNAL_ERROR` response.
+Model files are not committed. YuNet and MODNet adapters verify expected checksums and model metadata on initialization. The default Docker build does not download or include models. `INCLUDE_LOCAL_MODELS=true` is an explicit build-time choice that downloads pinned artifacts and verifies SHA-256. Upstream declares the MODNet artifact Apache-2.0 and the YuNet model directory MIT; review license notices, source terms, and training-data provenance before redistribution. Processing never downloads model files.
 
-## Verification and limitations
+## Health and capability accuracy
 
-Earlier MockMvc integration tests cover hostile Origin/Host and cross-site Fetch Metadata, oversized image bytes, malformed content, field validation, and response types. These were not rerun cleanly against the current tree during Phase 8. Spring/Tomcat container parsing limits and cleanup behavior rely on framework behavior and were not independently tested at the servlet-container level. No security certification is implied.
+`GET /api/health` performs no image processing and exposes no model paths or personal information. HTTP 200 is only application health. `GET /api/tools` reports the Passport Photo module unavailable/coming soon unless configured model files are present; the processing adapters may still reject corrupt or incompatible model files explicitly.
 
-YuNet and OpenCV native files are not included; no remote inference is used. After dependencies and any reviewed local model are installed, runtime processing should not require internet. A PWA would not replace the local Java backend.
+## Remaining security work
+
+- A public cloud deployment needs threat review and an abuse/rate-limiting strategy appropriate to Render's proxy chain. The app does not trust proxy headers to infer client identity.
+- Free Render RAM/cold start and real Linux ONNX peak memory are not tested here. Real portrait quality is not visually verified.
+- Vercel and Render deployment credentials are not available to this task; no hosted environment has been changed.

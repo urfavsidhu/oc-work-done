@@ -12,10 +12,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration
 public class PassportProcessingConfiguration {
-    @Bean ImageLoader passportImageLoader() { return new ImageLoader(ImageLimits.defaults()); }
+    @Bean ImageLoader passportImageLoader(
+            @Value("${oc-work-done.image.maximum-encoded-bytes:20971520}") long maximumEncodedBytes,
+            @Value("${oc-work-done.image.maximum-width:8000}") int maximumWidth,
+            @Value("${oc-work-done.image.maximum-height:8000}") int maximumHeight,
+            @Value("${oc-work-done.image.maximum-pixels:40000000}") long maximumPixels) {
+        return new ImageLoader(new ImageLimits(maximumEncodedBytes, maximumWidth, maximumHeight, maximumPixels));
+    }
     @Bean CropCalculator cropCalculator() { return new CropCalculator(CropFraming.defaults()); }
     @Bean
     @ConditionalOnProperty(name = "oc-work-done.face.model-path")

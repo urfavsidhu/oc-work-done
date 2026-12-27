@@ -96,9 +96,9 @@ The current pipeline is **crop first, then matte the exact crop**. This fits the
 
 ### Detection contract and YuNet evaluation
 
-The replaceable `FaceDetector` port returns explicit statuses, all detections, confidence, bounding boxes, and available landmarks. There is currently no concrete detector adapter. The crop calculator can be tested with synthetic detections and never depends on a CV library. Multiple faces require an explicit detection index; without a selection the crop result requests manual adjustment.
+The replaceable `FaceDetector` port returns explicit statuses, all detections, confidence, bounding boxes, and available landmarks. `YuNetFaceDetector` now uses ONNX Runtime Java directly and decodes the pinned YuNet 2023mar tensor outputs, avoiding an additional OpenCV native dependency. The crop calculator remains pure Java and independent of the detector. Multiple faces require an explicit detection index; without a selection the crop result requests manual adjustment.
 
-YuNet was selected for evaluation. OpenCV Java exposes `FaceDetectorYN`; the 2023 ONNX model uses a fixed input shape compatible with OpenCV 4.x; the OpenCV Zoo README describes roughly 10–300 px faces, five facial landmarks, and confidence output. The upstream model directory states MIT licensing. The candidate JVM distribution `org.openpnp:opencv:4.9.0-0` packages Java bindings and native binaries for multiple platforms, but its artifact download stalled at about 36 MB in this environment. It was not added. No model was downloaded or bundled. Therefore a concrete detector adapter, real-image confidence/detection checks, and CPU timing remain deferred until a reviewed, size-acceptable native distribution and model are available. There is no runtime download behavior.
+YuNet 2023mar is downloaded only by an explicit setup/build-time provisioning step from the pinned OpenCV Zoo revision `d4938dfc9d4ec5d098bfa33e98b3f3345a236586`; SHA-256 is `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`. The model directory declares MIT. The Java adapter validates the model hash/metadata and uses ONNX Runtime's Linux/Windows CPU native runtime. A gated real-model test processes a synthetic blank image and confirms NO_FACE; this does not verify positive portrait detection or crop framing. No approved portrait fixture is available. Inference never downloads model files.
 
 Detection boxes/landmarks are approximate observations, not identity or compliance checks. The framing confidence threshold defaults to 0.75. Low confidence, no face, small face, multiple faces, insufficient resolution, boundary conditions, and invalid crop are explicit states; no-face and uncertain results can continue by manual crop.
 
@@ -119,7 +119,7 @@ The Python prototype source was not available during repository inspection. No b
 ## Limitations and next integration work
 
 - No HTTP upload, response, cancellation, or frontend manual crop path exists.
-- No concrete detector adapter or YuNet model is present; detection accuracy on approved portraits and CPU performance remain unverified.
+- YuNet is implemented, but positive detection, confidence and crop framing on approved portraits and Linux cloud CPU performance remain unverified.
 - Initial face framing values require visual review on approved non-sensitive images and may need preset- or jurisdiction-specific profiles.
 - Input byte and decoded-pixel limits do not yet impose an explicit decode timeout.
 - Color profiles are not explicitly managed; normalization is RGB and JPEG output has no copied EXIF metadata.

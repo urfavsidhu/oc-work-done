@@ -1,138 +1,90 @@
 # API Contracts
 
-## Status
+## Modes and security
 
-Phase 5 exposes the existing in-memory crop and A4 engines. The photo APIs are versioned under `/api/v1/passport`. The service binds to `127.0.0.1`; requests are size-bounded, origin/host checked, and do not persist photos. The React frontend uses these contracts for manual crop and A4 layout. The older `/api/health` and `/api/tools` foundation endpoints remain.
+All app endpoints use `/api`. Passport Photo contracts are under `/api/v1/passport`.
 
-## Security and payload limits
+- Local mode is the default. It binds to `127.0.0.1`, allows the exact `OC_WORK_DONE_DEV_ORIGIN` (default `http://localhost:5173`), checks loopback Host, and rejects `Sec-Fetch-Site: cross-site`.
+- Cloud mode is explicit. It binds to `0.0.0.0:${PORT:8080}` and requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`. Forwarded headers are not trusted. CORS has credentials disabled and allows GET/POST/OPTIONS, `Accept` and `Content-Type`.
+- The frontend requires consent before sending a photo to a remote HTTPS URL. The backend is public and has no authentication; direct clients can still call it. CORS is not authentication.
+- Local request limits: 20 MiB per file, 25 MiB per request, 8000 pixels per side and 40 million decoded pixels. Cloud: 8 MiB per file, 12 MiB per request, 4000 pixels per side and 8 million decoded pixels.
+- Cloud mode permits one concurrent Passport Photo POST per instance; busy requests receive `429 PROCESSING_CAPACITY_REACHED`. This is a concurrency bound, not a rate limiter.
+- Photos are not intentionally persisted by the application. Spring-managed multipart temporary files are request-scoped and cleaned after handling. All success image responses use `Cache-Control: no-store`.
 
-- Allowed browser origin is the exact configured `OC_WORK_DONE_DEV_ORIGIN` (default `http://localhost:5173`). Other origins and non-loopback Host values receive a standard JSON `403`.
-- Requests without `Origin` are supported for command-line clients, but must use a loopback Host. `Sec-Fetch-Site: cross-site` is rejected.
-- Multipart file maximum is 20 MiB; total multipart request maximum is 25 MiB. JPEG and PNG are identified from actual file content.
-- Decoded images are bounded by the Phase 3 default 8000 × 8000 dimensions and 40 million pixels.
-- Layout accepts 1–25 photos per request, requires each cropped image to match configured output dimensions, and caps sheet rasters at 20 million pixels.
-- Processing is synchronous and in-memory/request-scoped. Spring multipart temporary content is cleaned by the framework after request handling; no application photo archive exists.
+## `GET /api/health`
 
-## Endpoints
+Returns `200 application/json` `{ "status": "ok" }`. This is basic HTTP application health only; it does not initialize or validate AI models.
 
-### `POST /api/v1/passport/auto-process`
+## `GET /api/tools`
 
-Runs the existing detection/crop, local background-composition, A4 layout, and PDF generation engines in sequence. It accepts multipart `file` (required JPEG or PNG) and an optional JSON `request` part. Request fields are `quantity` (integer 1–25, default 25), `selectedFaceIndex` (zero-based, only needed for multiple faces), `backgroundColor` (six-digit hex, default `#2563EB`), and optional `layout` with the same nullable fields/defaults as the `/layout` request. The current workflow uses the 35 × 45 mm, 300 DPI preset (413 × 531 px).
+Returns the authoritative tool registry. Passport Photo Maker is `AVAILABLE` if both configured model files exist and are nonempty; otherwise it is `COMING_SOON`. File presence does not validate model checksum or metadata. The processing adapters can still return a model error.
 
-On success, the endpoint returns `200 multipart/form-data` with `manifest` (JSON), `crop` (JPEG), `photo` (background-composited PNG), `sheet` (full-resolution A4 PNG), and `pdf` (single-page A4 PDF) parts. The response is `Cache-Control: no-store`; image bytes are binary multipart fields, not Base64. A crop failure returns `422 application/json` with the existing `CropFailureResponse`, including face detections when available. Missing/invalid local models return their model-specific `503` error. No uploaded input or output is persisted by the application.
+## `GET /api/v1/passport/presets`
 
-Example:
+Returns the currently exposed 35 × 45 mm, 300 DPI preset, 413 × 531 pixels, 7:9 ratio. Millimeter-to-pixel conversion uses decimal `HALF_UP` rounding.
+
+## `POST /api/v1/passport/detect`
+
+Consumes multipart `file` (JPEG/PNG). Returns `200 application/json` with a status, oriented source dimensions, detected face bounds/confidence/landmarks, and warning codes. Multiple faces are returned without arbitrarily choosing one. Missing/invalid YuNet model returns `503 MODEL_UNAVAILABLE`.
+
+```powershell
+curl.exe -F "file=@portrait.jpg" http://127.0.0.1:18080/api/v1/passport/detect
+```
+
+## `POST /api/v1/passport/crop`
+
+Consumes multipart `file` plus a JSON `request` part. `mode` is `AUTO` or `MANUAL`; `presetId` defaults to `35x45mm`. Optional `selectedFaceIndex` is a zero-based face index for AUTO. MANUAL requires integer `manualCrop` coordinates in the EXIF-normalized source raster, top-left origin, right/bottom exclusive. Invalid bounds, resolution, and aspect ratio are rejected.
+
+```json
+{"mode":"MANUAL","presetId":"35x45mm","manualCrop":{"x":240,"y":180,"width":700,"height":900}}
+```
+
+Success is `200 image/jpeg` at exact preset dimensions with `X-Processing-Mode`, `X-Photo-Width-Px`, and `X-Photo-Height-Px`. Uncertain automatic framing returns `422 application/json` with failure code, status, warnings, and detections. Missing model returns 503.
+
+## `POST /api/v1/passport/background`
+
+Consumes multipart `file` (cropped 413 × 531 photo) and optional JSON `{ "backgroundColor": "#2563EB" }`. Color defaults to blue and must be a six-digit hex RGB value. Runs the configured local Java ONNX model, whether the API host is the user's local computer or an explicitly consented cloud backend. Missing/invalid MODNet returns `503 BACKGROUND_MODEL_UNAVAILABLE`. Success is `200 image/png`, exact dimensions, no-store.
+
+## `POST /api/v1/passport/layout`
+
+Consumes 1–25 repeated `photos` file parts already at configured output dimensions and an optional JSON `request`. Nullable layout fields use defaults: A4 portrait, 300 DPI, 35 × 45 mm, five per row, 3 mm gaps, 10 mm top/bottom margins. Optional fields are paper width/height, photo width/height, DPI, photos per row, horizontal/vertical spacing, top margin, minimum bottom margin, and minimum side margin.
+
+Success is full-resolution `200 image/png` with `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. The renderer does not resize tiles. Invalid/overflowing layouts return 422.
+
+## `POST /api/v1/passport/auto-process`
+
+Consumes multipart `file` and optional JSON `request` with:
+
+- `quantity`: integer 1–25, default 25.
+- `selectedFaceIndex`: zero-based integer for a multi-face source; no arbitrary face selection occurs.
+- `backgroundColor`: six-digit RGB hex, default `#2563EB`.
+- `layout`: optional layout overrides from `/layout`.
+
+The current one-click sequence uses the default 35 × 45 mm preset and existing detection/crop, background, A4, and PDF engines. A crop failure returns `422 application/json` with the existing crop failure shape. Missing/invalid models return 503; the pipeline does not fabricate or skip required stages.
+
+Successful response is `200 multipart/form-data` with `manifest` JSON, `crop` JPEG, `photo` composited PNG, full-resolution `sheet` PNG, and one-page A4 `pdf` bytes. Image parts are binary, not Base64. Response is no-store.
 
 ```powershell
 $request = '{"quantity":25,"backgroundColor":"#2563EB"}'
 curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" http://127.0.0.1:18080/api/v1/passport/auto-process --output result.multipart
 ```
 
-The browser parses the multipart response and provides individual photo, A4 PNG, and PDF previews/downloads. The print control opens the browser print dialog; choose A4 and actual size / 100% scale. Review the generated photo before printing.
+The frontend presents the PNG/PDF results. The browser print action opens a print dialog; choose A4 and actual size/100%.
 
-### `GET /api/health`
+## Errors
 
-Returns `200 application/json`: `{ "status": "ok" }`.
+Standard errors include `timestamp`, HTTP `status`, `code`, `title`, safe human-readable `detail`, `path`, and field validation details where applicable. They omit stack traces, local paths, filenames, request bodies, and image data.
 
-### `GET /api/tools`
+| HTTP | Representative codes |
+| --- | --- |
+| 400 | `VALIDATION_FAILED`, `CORRUPTED_IMAGE`, `MISSING_REQUEST_PART` |
+| 403 | `ORIGIN_NOT_ALLOWED`, `HOST_NOT_ALLOWED`, local `CROSS_SITE_REQUEST` |
+| 413 | `REQUEST_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_DIMENSIONS_EXCEEDED`, `LAYOUT_OUTPUT_TOO_LARGE` |
+| 415 | `UNSUPPORTED_IMAGE_FORMAT` |
+| 422 | `PHOTO_CAPACITY_EXCEEDED`, crop statuses, `PHOTO_DIMENSIONS_MISMATCH` |
+| 429 | `PROCESSING_CAPACITY_REACHED` (cloud in-flight cap) |
+| 503 | `MODEL_UNAVAILABLE`, `BACKGROUND_MODEL_UNAVAILABLE` |
 
-Returns authoritative tool metadata. Passport Photo Maker is `AVAILABLE` when both configured local model files exist; otherwise it is `COMING_SOON`. A corrupt/incompatible file can still fail at processing time with a model-specific `503`.
+## Verification limits
 
-### `GET /api/v1/passport/presets`
-
-Returns `200 application/json` with available preset metadata. Initial list contains the default `35x45mm` preset: 35 × 45 mm, 300 DPI, 413 × 531 px, aspect ratio 7:9. The pixel conversion is decimal `HALF_UP`.
-
-### `POST /api/v1/passport/detect`
-
-Consumes `multipart/form-data` with required `file` (JPEG/PNG). Returns `200 application/json` with `status`, face `detections`, source-pixel `bounds`, confidence, available landmarks, and warning codes. No-face, low-confidence, and multiple-face results are explicit statuses; the endpoint never chooses an arbitrary detection.
-
-If the local detector model is missing or invalid, returns `503 application/json` with code `MODEL_UNAVAILABLE`. No model is downloaded by the server.
-
-Example:
-
-```powershell
-curl.exe -F "file=@portrait.jpg" http://127.0.0.1:8080/api/v1/passport/detect
-```
-
-### `POST /api/v1/passport/crop`
-
-Consumes multipart `file` and required JSON `request` part:
-
-```json
-{
-  "mode": "MANUAL",
-  "presetId": "35x45mm",
-  "manualCrop": { "x": 240, "y": 180, "width": 700, "height": 900 }
-}
-```
-
-`mode` is required: `AUTO` or `MANUAL`. `presetId` is optional and defaults to `35x45mm`. `selectedFaceIndex` is optional and applies only to `AUTO`; multiple faces without a selection return a warning response instead of selecting one. `manualCrop` is required for `MANUAL` and rejected for invalid bounds, minimum resolution, or aspect ratio.
-
-Coordinates are integer pixels in the EXIF-normalized source raster, origin top-left, right/bottom exclusive. Successful results return `200 image/jpeg` at the exact preset pixel dimensions. Response headers include `X-Processing-Mode`, `X-Photo-Width-Px`, and `X-Photo-Height-Px`. Automatic detection failures that need user action return `422 application/json` with crop status and warning codes. Detector absence returns `503`.
-
-The crop `422` body contains `code`, a human-readable `message`, processing `status`, `warnings`, and (for automatic detection) `detections`.
-
-Example:
-
-```powershell
-$request = '{"mode":"MANUAL","presetId":"35x45mm","manualCrop":{"x":240,"y":180,"width":700,"height":900}}'
-curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/crop --output crop.jpg
-```
-
-### `POST /api/v1/passport/layout`
-
-Consumes `multipart/form-data` with 1–25 repeated `photos` file parts (already cropped) and an optional JSON `request` part. With no request part, Phase 4 defaults are used. Optional fields override paper width/height, photo width/height, DPI, photos per row, horizontal/vertical spacing, top margin, minimum bottom margin, and minimum side margin. Millimeter settings use decimal numbers. DPI is limited to 600 and paper dimensions to 5000 mm; preset dimensions, row count, and margins are validated through the layout engine.
-
-Example:
-
-```powershell
-$request = '{"photosPerRow":5,"horizontalSpacingMm":3,"verticalSpacingMm":3}'
-curl.exe -F "photos=@crop-1.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/layout --output sheet.png
-```
-
-Success returns `200 image/png` containing the full-resolution sheet and headers `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. It never resizes tile images. Invalid or overflowing layouts return `422 application/json`.
-
-### `POST /api/v1/passport/background`
-
-Runs the installed local MODNet ONNX model on one already-cropped passport photo. Consumes `multipart/form-data` with required `file` (JPEG or PNG, exactly 413 × 531 px for the current preset) and optional JSON `request` part:
-
-```json
-{ "backgroundColor": "#2563EB" }
-```
-
-`backgroundColor` is optional, defaults to blue `#2563EB`, and must be a six-digit hex RGB color. The API does not store the image. The local model is configured with `OC_WORK_DONE_MODNET_PATH` or the default `backend/models/modnet_photographic_portrait_matting.onnx`; it must be installed explicitly with `scripts/download-modnet.ps1`. Image processing never downloads it.
-
-Success returns `200 image/png` with the same 413 × 531 pixel dimensions and `Cache-Control: no-store`. Missing, invalid, incompatible, or oversized model files return `503 application/json` with code `BACKGROUND_MODEL_UNAVAILABLE`. Invalid colors return `400 VALIDATION_FAILED`; wrong photo dimensions return `422 PHOTO_DIMENSIONS_MISMATCH`; malformed or unsupported uploads use common image errors. The result is a matte composite, not a transparent PNG. Inspect the result before using it.
-
-Example:
-
-```powershell
-$request = '{"backgroundColor":"#2563EB"}'
-curl.exe -F "file=@cropped-photo.jpg" -F "request=$request;type=application/json" http://127.0.0.1:8080/api/v1/passport/background --output background-preview.png
-```
-
-## Error contract
-
-API errors retain the foundation fields `timestamp`, numeric HTTP `status`, `code`, `title`, human-readable `detail`, and `path`, plus an `errors` array for safe field-validation details (`field`, `code`, `message`). Crop-processing results requiring manual action use the distinct 422 shape above. Errors do not echo submitted values, filenames, local paths, image bytes, stack traces, or model internals.
-
-| HTTP | Example codes | Meaning |
-| --- | --- | --- |
-| 400 | `VALIDATION_FAILED`, `CORRUPTED_IMAGE`, `MISSING_REQUEST_PART` | Invalid JSON/fields, malformed image, or missing multipart part |
-| 403 | `ORIGIN_NOT_ALLOWED`, `HOST_NOT_ALLOWED`, `CROSS_SITE_REQUEST` | Local API request protection rejected the request |
-| 413 | `REQUEST_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_DIMENSIONS_EXCEEDED`, `LAYOUT_INPUT_PIXELS_EXCEEDED`, `LAYOUT_OUTPUT_TOO_LARGE` | Encoded request/image, decoded bounds, aggregate tile pixels, or generated output cap exceeded |
-| 415 | `UNSUPPORTED_IMAGE_FORMAT` | Content is not supported JPEG or PNG |
-| 422 | `PHOTO_CAPACITY_EXCEEDED`, `PHOTO_DIMENSIONS_MISMATCH`, `INSUFFICIENT_SOURCE_RESOLUTION`, `MULTIPLE_FACES`, `NO_FACE_DETECTED`, `LOW_CONFIDENCE`, `INVALID_CROP_REGION` | Validly parsed request cannot produce the requested result without user action |
-| 503 | `MODEL_UNAVAILABLE`, `BACKGROUND_MODEL_UNAVAILABLE` | Automatic face detection or local background removal has no configured working model |
-| 500 | `INTERNAL_ERROR` | Unexpected processing failure with generic detail |
-
-Detection/crop warning codes are `MANUAL_ADJUSTMENT_REQUIRED`, `MULTIPLE_FACES_REQUIRE_SELECTION`, `LOW_DETECTION_CONFIDENCE`, `FACE_TOO_SMALL`, `INSUFFICIENT_SOURCE_RESOLUTION`, `FACE_NEAR_IMAGE_BOUNDARY`, `INVALID_CROP_REGION`, and `ASPECT_RATIO_MISMATCH`.
-
-## Local API testing
-
-Start the backend from `backend/` with Java 25 and `.\mvnw.cmd spring-boot:run`. Run the full MockMvc suite with `.\mvnw.cmd --batch-mode clean verify`. The earlier verification run used Java 21 and installed Maven 3.9.12 after the wrapper failed to bootstrap in that environment. For browser requests, send the exact allowed `Origin` (`http://localhost:5173` by default); other origins, non-loopback Host values, and `Sec-Fetch-Site: cross-site` are rejected. Multipart limits are 20 MiB per file and 25 MiB per request; Tomcat request workers and queued accepts are bounded.
-
-## Limitations
-
-- YuNet is implemented using ONNX Runtime Java and the pinned OpenCV Zoo YuNet 2023mar tensor format. The API uses deterministic mock detectors for route tests; a separate blank-image test exercises real ONNX inference. No approved portrait fixture is available for a positive detection, crop framing, or visual-quality evaluation.
-- No async job API, server-side cancellation, rate limiting, authentication, print endpoint, or persistence is included. Background removal is synchronous, local, and separately model-configured.
-- Origin/Host validation and CORS are local protections, not a substitute for OS-level isolation or a fully designed per-session request capability.
+MockMvc verifies API adaptation and cloud allowlist/preflight behavior. Actual YuNet/MODNet model tests use non-person synthetic inputs. No approved real portrait, browser remote-consent E2E, container smoke, or live Render/Vercel request has been verified yet. See [Test Report](TEST_REPORT.md) and [Deployment](DEPLOYMENT.md).

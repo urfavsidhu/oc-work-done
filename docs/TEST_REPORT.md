@@ -1,5 +1,24 @@
 # Test and Verification Report
 
+## Vercel and Render deployment repair (2026-12-27)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| DEP-FE-01 | Clean dependency install | `npm ci` completed successfully on Node 24.16.0 | PASS | Run in `frontend/`. |
+| DEP-FE-02 | TypeScript, lint, and unit tests pass | Typecheck passed; ESLint passed; 19 tests passed, 0 failed | PASS | Includes production API URL validation. Print-dialog behavior was typechecked and built but not browser-tested. |
+| DEP-FE-03 | Vite production output builds for configured deployment API | Local build and build with `VITE_API_BASE_URL=https://ocwd-test.onrender.com/api` passed | PASS | The cloud URL used a reserved test hostname; this did not contact a live service. |
+| DEP-BE-01 | Full Java backend verification passes | Maven `clean verify`: 55 tests, 0 failures, 0 errors, 0 skipped | PASS | Java 25.0.5.1; Maven Wrapper 3.9.12. `ApiFoundationTest` uses deliberately absent model paths so ignored local model files do not affect this test. |
+| DEP-SEC-01 | Cloud profile accepts exact configured origin/host and rejects an untrusted origin | 3 cloud MockMvc security/CORS tests passed | PASS | Includes CORS preflight and disallowed origin/host cases. |
+| DEP-RUN-01 | Packaged cloud-profile JAR starts and health responds | JAR started on port 18081; `GET /api/health` returned `200` and `{"status":"ok"}` | PASS | Exact allowlisted origin/host were configured. Startup log confirms port; Windows denied socket inspection permission, so live address query was unavailable. Profile declares `0.0.0.0`. |
+| DEP-RUN-02 | Cloud CORS headers are exact and hostile origin is rejected on packaged server | Preflight returned 200 with configured exact origin; hostile-origin request returned 403 `ORIGIN_NOT_ALLOWED` | PASS | Host header was allowlisted for the smoke test. |
+| DEP-RUN-03 | Packaged JAR reports processing availability accurately without bundled model files | `/api/tools` reported model-dependent operation unavailable | PASS | Expected: the smoke-tested JAR did not contain the ignored local model files. |
+| DEP-DKR-01 | Docker image builds and starts with cloud profile | Docker executable/daemon is unavailable in this environment | BLOCKED | Dockerfile was not built or executed. Container startup, Linux native runtime, and container HTTP smoke remain unverified. |
+| DEP-LIVE-01 | Vercel production frontend reaches the actual Render service and obtains explicit photo consent | No live service URL or dashboard access was provided | NOT RUN | Production settings documented; no Vercel or Render service was modified. |
+| DEP-IMG-01 | Full portrait workflow and ONNX quality are verified in Render's Linux resource limits | No live Render instance or approved portrait fixture was available | NOT RUN | Local synthetic model tests are not real-portrait quality or Linux memory evidence. |
+| DEP-GIT-01 | Remote branch is refreshed before deployment | GitHub fetch/list-remote was blocked by `.git/FETCH_HEAD` permissions and unavailable network | BLOCKED | No fetch, merge, push, or deployment was performed; local changes remain on `premium-dashboard-v2`. |
+
+The root deployment blockers addressed in this task were: a frontend production API URL could otherwise fall back to loopback, SPA routes needed a Vercel rewrite, remote photo handling needed explicit consent and HTTPS configuration, cloud CORS/Host validation needed environment-specific exact allowlists, and Java-print dialog cleanup referenced a non-existent iframe property. The code and deployment instructions now address these issues; live provider behavior remains unverified.
+
 ## Mandatory Frontend Redesign Correction (2026-12-24)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

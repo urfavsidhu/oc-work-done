@@ -90,23 +90,17 @@ Keep image-processing logic independent of HTTP controllers and frontend compone
 
 Avoid excessive abstraction, premature optimization, and unnecessary design patterns.
 
-## 6. Privacy and Local-First Requirements
+## 6. Privacy and Processing Modes
 
-The application must process sensitive photographs on the user's own computer by default.
+Local mode is the default. The backend binds to loopback and photos are processed on the user's computer.
 
-The Spring Boot backend must run locally and bind to the loopback interface.
+An explicitly configured cloud mode is an authorized deployment option. It must use HTTPS, an exact allowed frontend origin and backend host, bounded requests/concurrency, and a user consent step before any photograph is sent. The UI must clearly identify remote processing and must not claim that a cloud request stays on the user's device.
 
-Do not upload photographs to external servers, analytics platforms, cloud storage, or remote AI services.
+Do not log image contents, personal information, or raw image payloads. Do not persist uploaded or generated photos. Prefer in-memory processing with bounded resources; clean up any request temporary files. Cloud hosting is not remote AI: do not introduce remote AI providers or transmit photos to them.
 
-Do not log image contents, personal information, or raw image payloads.
+Local and cloud profiles must remain separate. The local backend binds to loopback; only the dedicated cloud profile may bind publicly. CORS is not authentication and does not prevent direct API abuse. Validate Host and Origin, do not blindly trust forwarded headers, and document public endpoint risks.
 
-Prefer in-memory processing with bounded resource usage.
-
-If temporary files are necessary, implement safe cleanup.
-
-Restrict allowed origins and validate local API requests. Do not assume that localhost alone guarantees security.
-
-Offline operation must be possible after dependencies, runtime components, and model files have been installed.
+Offline operation must remain possible in local mode after dependencies, runtime components, and model files are installed.
 
 ## 7. Initial Passport Photo Maker Requirements
 
@@ -130,9 +124,7 @@ The first module must eventually support:
 - Horizontally centered rows.
 - Placement near the top of the sheet.
 
-Printing is explicitly out of scope.
-
-Do not implement printing, printer integration, or automatic print dialogs.
+The A4 PDF print action opens the browser print dialog. Never print silently or claim that an output meets every authority's requirements. Direct printer integration remains out of scope.
 
 ## 8. Existing Python Prototype
 
@@ -226,6 +218,6 @@ The following details supplement the requirements above where they do not confli
 - Validate uploaded image type, file size, dimensions, and decoded pixel count. Use narrowly scoped CORS and suitable protections for local API requests. Do not log sensitive image metadata or payloads.
 - A PWA frontend does not replace the local Java backend; document this limitation if a PWA is introduced.
 - Keep documentation in Markdown and avoid duplicating large sections. Maintain root `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and the relevant documents under `docs/`, including product requirements, architecture, roadmap, project status, developer handoff, test plan and report, API contract, privacy, architecture decision records, and Passport Photo tool documentation.
-- Do not implement printing or future tools unless explicitly requested.
+- Do not introduce remote photo processing without an explicit deployment and consent requirement, or add future tools unless explicitly requested.
 
 The current brief's explicit defaults and decisions take precedence where older project notes differ. In particular, use the current tagline and the explicitly specified default blue background.

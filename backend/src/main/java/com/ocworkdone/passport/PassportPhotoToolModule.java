@@ -19,7 +19,7 @@ public class PassportPhotoToolModule implements ToolDescriptorProvider {
         return new ToolDescriptor(
                 "passport-photo-maker",
                 "Passport Photo Maker",
-                "Prepare passport photo crops and A4 sheets locally.",
+                "Prepare passport photo crops and A4 sheets with the configured processing engines.",
                 "Photo",
                 "/passport-photo",
                 modelsPresent() ? ToolAvailability.AVAILABLE : ToolAvailability.COMING_SOON);

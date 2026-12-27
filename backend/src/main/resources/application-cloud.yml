@@ -1,0 +1,40 @@
+spring:
+  config:
+    activate:
+      on-profile: cloud
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 12MB
+      file-size-threshold: 1MB
+server:
+  address: 0.0.0.0
+  port: ${PORT:8080}
+  tomcat:
+    max-swallow-size: 12MB
+    threads:
+      max: 2
+      min-spare: 1
+    max-connections: 16
+    accept-count: 4
+  error:
+    include-message: never
+    include-stacktrace: never
+    whitelabel:
+      enabled: false
+oc-work-done:
+  cors:
+    allowed-origins: ${OC_WORK_DONE_ALLOWED_ORIGINS:https://ocworkdone.vercel.app}
+  security:
+    mode: cloud
+    allowed-origins: ${OC_WORK_DONE_ALLOWED_ORIGINS:https://ocworkdone.vercel.app}
+    allowed-hosts: ${OC_WORK_DONE_ALLOWED_HOSTS:}
+  background:
+    model-path: ${OC_WORK_DONE_MODNET_PATH:/app/models/modnet_photographic_portrait_matting.onnx}
+  face:
+    model-path: ${OC_WORK_DONE_YUNET_PATH:/app/models/face_detection_yunet_2023mar.onnx}
+  image:
+    maximum-encoded-bytes: 8388608
+    maximum-width: 4000
+    maximum-height: 4000
+    maximum-pixels: 8000000

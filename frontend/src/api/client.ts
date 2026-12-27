@@ -10,30 +10,58 @@ import type {
   PresetListResponse,
   ToolListResponse,
 } from './types';
+import { isLoopbackApiBaseUrl, resolveApiBaseUrl } from './baseUrl';
 
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:18080/api';
-const apiBaseUrl = configuredBaseUrl.replace(/\/+$/, '');
+let cloudPhotoConsent = false;
 
-function localApiUrl(path: string): string {
+export function getApiMode(): 'local' | 'cloud' | 'misconfigured' {
+  try {
+    return isLoopbackApiBaseUrl(resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD))
+      ? 'local' : 'cloud';
+  } catch {
+    return 'misconfigured';
+  }
+}
+
+export function isCloudApiConfigured(): boolean {
+  return getApiMode() === 'cloud';
+}
+
+export function grantCloudPhotoConsent(): void {
+  cloudPhotoConsent = true;
+}
+
+export function hasCloudPhotoConsent(): boolean {
+  return cloudPhotoConsent;
+}
+
+function assertPhotoConsent(): void {
+  if (isCloudApiConfigured() && !cloudPhotoConsent) {
+    throw new ApiClientError('Confirm that you want to send this photo to the configured cloud backend before processing.');
+  }
+}
+
+function apiUrl(path: string): string {
+  const apiBaseUrl = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, import.meta.env.PROD);
   let url: URL;
   try {
     url = new URL(`${apiBaseUrl}${path}`);
   } catch {
-    throw new ApiClientError('The local API address is invalid.');
+    throw new ApiClientError('The configured API address is invalid.');
   }
   if (
     !['http:', 'https:'].includes(url.protocol) ||
-    !['localhost', '127.0.0.1', '[::1]', '::1'].includes(url.hostname.toLowerCase()) ||
     url.username !== '' ||
-    url.password !== ''
+    url.password !== '' ||
+    (url.hostname.toLowerCase() !== 'localhost' && url.hostname !== '127.0.0.1' && url.hostname !== '[::1]' && url.hostname !== '::1' && url.protocol !== 'https:')
   ) {
-    throw new ApiClientError('Photo processing is restricted to a loopback API address.');
+    throw new ApiClientError('The configured API address is not safe for photo processing.');
   }
   return url.toString();
 }
 
 function errorMessage(error: ApiErrorResponse | null): string {
-  return error?.detail ?? 'The local backend returned an error.';
+  return error?.detail ?? 'The configured backend returned an error.';
 }
 
 export class ApiClientError extends Error {
@@ -49,7 +77,7 @@ export class ApiClientError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const url = localApiUrl(path);
+  const url = apiUrl(path);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -59,7 +87,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError('The local backend could not be reached.');
+    throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
   }
 
   if (!response.ok) {
@@ -71,7 +99,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function imageRequest(path: string, form: FormData, signal?: AbortSignal): Promise<Blob> {
-  const url = localApiUrl(path);
+  assertPhotoConsent();
+  const url = apiUrl(path);
   let response: Response;
   try {
     response = await fetch(url, {
@@ -83,7 +112,7 @@ async function imageRequest(path: string, form: FormData, signal?: AbortSignal):
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError('The local backend could not be reached.');
+    throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
   }
 
   if (!response.ok) {
@@ -119,13 +148,22 @@ export async function getPresets(signal?: AbortSignal): Promise<PhotoPreset[]> {
 }
 
 export function detectFaces(file: File, signal?: AbortSignal): Promise<FaceDetectionResponse> {
+  assertPhotoConsent();
   const form = new FormData();
   form.append('file', file);
-  return request<FaceDetectionResponse>('/v1/passport/detect', {
-    method: 'POST',
-    body: form,
-    signal,
-  });
+  const url = apiUrl('/v1/passport/detect');
+  return fetch(url, { method: 'POST', body: form, signal,
+    headers: { Accept: 'application/json' }, cache: 'no-store' }).then(async (response) => {
+      if (!response.ok) {
+        const error = await response.json().catch(() => null) as ApiErrorResponse | null;
+        throw new ApiClientError(errorMessage(error), response.status, error?.code, error ?? undefined);
+      }
+      return await response.json() as FaceDetectionResponse;
+    }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      if (error instanceof ApiClientError) throw error;
+      throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
+    });
 }
 
 export function cropPhoto(file: File, crop: CropRequest, signal?: AbortSignal): Promise<Blob> {
@@ -163,10 +201,11 @@ export async function autoProcessPhoto(
   options: { quantity: number; backgroundColor: string; layout: LayoutRequest },
   signal?: AbortSignal,
 ): Promise<AutoProcessResult> {
+  assertPhotoConsent();
   const form = new FormData();
   form.append('file', file);
   addJsonPart(form, options);
-  const response = await fetch(localApiUrl('/v1/passport/auto-process'), {
+  const response = await fetch(apiUrl('/v1/passport/auto-process'), {
     method: 'POST', body: form, signal,
     headers: { Accept: 'multipart/form-data, application/json' }, cache: 'no-store',
   }).catch((error: unknown) => {

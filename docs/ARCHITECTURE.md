@@ -1,82 +1,59 @@
 # Architecture
 
-## Status and goals
+## Runtime modes
 
-The modular monolith direction is established. Phases 2–5 implement the Spring Boot/React foundation, bounded crop engine, A4 renderer, and versioned REST endpoints. Phase 6 adds the responsive dashboard and Passport Photo workspace for manual crop and A4 preview. Face detection/model inference remains unavailable in the backend runtime.
+OC Work Done is a Java-centered modular monolith with a React/TypeScript frontend. It has two deliberately separate backend modes:
 
-## Runtime shape
-
-```text
-Browser (React + TypeScript)
-  ├─ dashboard and typed tool UI registry
-  └─ same-origin or explicitly allowed local API requests
-             │ REST / JSON + bounded image upload
-             ▼
-Spring Boot adapter (loopback only)
-  ├─ shared request validation, error mapping, local-origin protections
-  ├─ authoritative tool metadata registry
-  └─ Passport Photo feature orchestration
-       ├─ framework-independent Java processing services
-       ├─ replaceable face detection port → OpenCV implementation (planned)
-       ├─ replaceable background removal port → local ONNX implementation (planned)
-       └─ independent A4 layout engine and renderer
-```
-
-**Implemented:** the Phase 2 API/UI foundation; Phase 3 bounded decoder, preset, pure crop calculator, manual validation, exact-size photo renderer; Phase 4 independent A4 layout calculation, capacity checks, full-resolution sheet rendering, and scaled preview; Phase 5 preset/detect/crop/layout REST endpoints with DTO validation, binary output, request limits, and loopback-origin checks; and Phase 6 responsive dashboard and manual photo workflow. No concrete face detection adapter/model exists, so automatic detection returns an explicit unavailable-model error. A per-session request capability remains unimplemented.
-
-The browser handles presentation and user interaction. Spring Boot exposes REST endpoints, validates requests, coordinates feature services, and serializes responses. Core rules and image transformations belong in plain Java services and value types, not controllers or React components. The A4 layout engine is independent of face detection and background removal.
-
-## Backend package boundaries
-
-Use a consistent root namespace `com.ocworkdone` and organize by feature rather than broad technical layers alone. A future source tree could look like:
+- **Local (default):** Spring Boot binds to `127.0.0.1`; photos are processed on the user's computer. The frontend uses the local API URL from `VITE_API_BASE_URL` or the development default.
+- **Cloud (explicit):** the `cloud` Spring profile binds to `0.0.0.0`, uses Render's `PORT`, and requires exact configured frontend origins and request Host names. Before any image request, the frontend clearly identifies remote processing and asks the user to consent. A cloud request is not processing on the user's device.
 
 ```text
-com.ocworkdone
-├── application/                 # application bootstrap and composition
-├── shared/api/                  # common error response and HTTP concerns
-├── tools/                       # authoritative tool descriptors and registry
-└── passport/
-    ├── api/                     # REST request/response adapters
-    ├── application/             # use-case orchestration
-    ├── domain/                  # crop, preset, and layout rules/value types
-    ├── image/                   # decoding/encoding boundary and validation
-    ├── face/                    # face detection port and adapters
-    ├── background/              # background removal port and adapters
-    └── layout/                  # A4 geometry and placement
+React / TypeScript
+  ├─ Dashboard and typed tool registry
+  ├─ Local API or explicitly configured HTTPS cloud API
+  └─ Per-page consent gate before sending a photo remotely
+          │ REST / JSON and bounded multipart image bytes
+          ▼
+Spring Boot REST adapter
+  ├─ Local profile: loopback Host/origin checks
+  ├─ Cloud profile: exact configured Host/origin checks, CORS, one active photo request
+  └─ Passport Photo orchestration
+       ├─ Image validation and EXIF normalization
+       ├─ YuNet face detection via ONNX Runtime Java
+       ├─ Pure Java crop calculator / manual validation
+       ├─ MODNet background matte via ONNX Runtime Java
+       └─ Independent A4 layout, Java2D renderer, PDFBox output
 ```
 
-This is a logical guide, not a requirement to create empty packages now. Keep the domain and image logic independent of Spring where practical. Use constructor injection and explicit interfaces only at genuine replacement boundaries. Avoid circular dependencies and unnecessary abstractions.
+Health (`GET /api/health`) confirms only that the HTTP application is serving. It does not prove that YuNet or MODNet model files exist or are valid. Tool availability reflects model file presence; processing adapters perform integrity and metadata checks and return explicit errors if those checks fail.
 
-## Tool registration contract
+## Module boundaries
 
-Each tool has a stable descriptor with `id`, `displayName`, `description`, `category`, `route`, and `availability`. IDs are unique, stable machine identifiers; routes are frontend paths. Availability should be a closed enum such as `AVAILABLE`, `COMING_SOON`, or `UNAVAILABLE`, with clear UI behavior. Do not expose a descriptor as available until its backend capability is usable.
+Backend code uses `com.ocworkdone` and is organized by feature. The `passport` module owns its REST DTOs, orchestration, crop and image rules, face and background adapters, and A4 layout. Controllers validate/adapt transport data and do not duplicate business logic. Image processing remains independent of React and HTTP where practical. `FaceDetector` and `BackgroundRemover` are replaceable processing interfaces. The UI uses a typed frontend tool registry; backend tool metadata remains authoritative for server processing availability.
 
-The backend registry is authoritative for processing capability and metadata. It should be a lightweight, statically composed registry for this modular monolith, not a dynamic classpath/module loader. The frontend keeps a typed registry mapping supported tool IDs to UI components and routes. The frontend registry controls presentation; it cannot make a backend capability available. Unknown IDs and mismatched metadata should fail safely.
+The application does not use a database, authentication system, dynamic plugin loader, external AI provider, or remote photo storage. User images are not intentionally persisted. Spring multipart temporary files and generated in-memory rasters are request-scoped and bounded.
 
-Initial entries should describe only the dashboard and the explicitly scoped Passport Photo Maker. Do not invent future tools.
+## API and error boundaries
 
-## Replaceable processing boundaries
+REST APIs live under `/api` and Passport Photo endpoints under `/api/v1/passport`. DTOs are separate from internal crop, image, and placement values. Image format is checked from file content. Uploaded bytes, decoded dimensions, layout capacity, model sizes, and cloud concurrency have explicit limits. Errors do not return stack traces, local paths, or image payloads.
 
-- Face detection: a `FaceDetector`-like port accepts a decoded image and returns normalized detections plus confidence/quality information. A face-unavailable or low-confidence outcome is explicit. OpenCV is a planned adapter, not part of Phase 1.
-- Background removal: a `BackgroundRemover`-like port accepts an image and returns a mask/transformed result or a typed failure. ONNX Runtime with a locally installed compatible model is planned. Model loading and licensing require a later decision.
-- A4 layout: implemented in `passport.layout`. Independent geometry and placement logic receives photo presets and sheet settings and returns validated placements. Java2D rendering consumes already-cropped preset-sized rasters; it does not detect faces, decode images, or call HTTP APIs.
+## Security boundaries
 
-Use ordinary constructor composition. No remote AI service and no dynamic plugin loading are part of the design.
+Local mode stays loopback-only and checks exact origin, Host, and browser fetch metadata. Cloud mode is opt-in. It requires nonempty `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`; forwarded headers are not used to authorize requests. Cloud CORS is credential-free and allows only configured origins and required methods/headers. One in-memory semaphore limits photo processing to one active request per instance. This is a capacity guard, not authentication or a request-rate limiter. Public direct API calls remain possible; review abuse controls before production use. CORS does not prevent direct API abuse.
 
-## Validation and errors
+## Docker and hosted deployment
 
-Validate at the HTTP boundary and again at domain boundaries where invariants matter. Set limits for request bytes, dimensions, and decoded pixels before allocating large rasters. Use stable error codes and a common problem response that does not reveal file paths, payloads, stack traces, or sensitive metadata. Controllers adapt requests and responses; they do not own crop or layout algorithms.
+The backend Docker build context is `backend/`. Its multi-stage Java 25 image runs headless and as a non-root user, reads the runtime `PORT`, and uses a conservative heap ceiling. Models are excluded by default. They can be provisioned during an explicit Docker build with SHA-256 checks; model licenses and current source terms must be reviewed before setting `INCLUDE_LOCAL_MODELS=true`. The default image reports both model-dependent capabilities unavailable until model files are included.
 
-## Local security boundary
+Vercel serves the static Vite build; it never handles image requests through a Vercel function. Browser requests go to the configured HTTPS Render API after consent. See [Deployment](DEPLOYMENT.md) for exact configuration and known hosting constraints.
 
-The service is intended to listen only on `127.0.0.1` (and, if required, `::1`), not all interfaces. Define exact allowed browser origins and validate `Host`/`Origin` on state-changing and upload requests. Browser same-origin deployment or a narrowly configured development proxy is preferred. A local API may need a per-session capability/CSRF defense; the exact bootstrap mechanism remains an open design item. CORS by itself does not prevent DNS rebinding or all local cross-origin attacks. See [Privacy and Security](PRIVACY_AND_SECURITY.md).
+## Decisions
 
-## Frontend boundaries
+- Modular monolith rather than microservices.
+- Java core processing and Java2D for deterministic A4 placement.
+- ONNX Runtime Java for local YuNet and MODNet inference; inference itself never downloads models.
+- No database or persistent photo store.
+- Crop/layout measurements use millimeters; raster positions convert absolute millimeter positions to pixels with the documented rounding policy to avoid accumulated spacing error.
+- Local mode remains the default; cloud mode requires explicit deployment configuration and informed per-page consent before image transmission.
 
-Use React for presentation and interaction, TypeScript strict mode for contracts, and React Router for tool routes. A typed registry maps tool IDs to components. Keep tool-specific UI under its feature directory; shared dashboard/layout primitives live in shared UI. API transport and error decoding live in a small shared client. The browser is not trusted to enforce backend validation.
-
-## Architecture Decision Records
-
-ADRs in `docs/adr/` capture the initial choices. Status `Accepted` means the direction is approved as a design constraint, not implemented. New evidence may supersede an ADR with a new record rather than silently rewriting history.
-
-Suggested ADR format: title and status; context; alternatives considered; decision; consequences; date and links to superseding ADRs.
+See [ADRs](adr/) for alternatives and consequences. See [Privacy and Security](PRIVACY_AND_SECURITY.md) for the photo handling disclosure.

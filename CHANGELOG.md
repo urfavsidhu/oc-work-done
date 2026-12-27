@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Vercel/Render deployment repair
+
+- Fixed the print iframe lifecycle using `contentWindow`'s typed `afterprint` event and cleanup fallback; TypeScript remains enabled.
+- Added remote HTTPS API URL validation and production configuration with no localhost fallback, plus explicit pre-send cloud photo consent.
+- Added an isolated Spring `cloud` profile, exact host/origin checks, cloud CORS/preflight support, conservative request limits, and a per-instance processing concurrency cap. Local loopback profile remains separate.
+- Added multi-stage Java 25 Docker configuration, Vercel SPA routing, backend environment example, and opt-in checksum-verified Linux model provisioning.
+- Added cloud CORS/security tests, API base URL tests, deployment/privacy documentation, and updated current project handover/status.
+- Docker build and hosted connectivity remain unverified because Docker and deployment access are unavailable in the current environment.
+
 ## Mandatory dashboard redesign correction (2026-12-24)
 
 - Replaced the accumulated dark/blue stylesheet and removed all old sidebar styling; the Passport Photo workspace now uses monochrome presentation styles while retaining its handlers and crop behavior.
