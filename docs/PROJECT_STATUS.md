@@ -1,13 +1,16 @@
 # Project Status
 
-**Current task:** Premium Productivity Toolbox Dashboard V2 (implemented on `premium-dashboard-v2`; frontend redesign and service discovery only)
+**Current task:** Passport Photo Maker functional repair and one-click automation on `premium-dashboard-v2`.
 
 **Release state:** Windows preview preparation exists in the local working tree, but release verification is blocked; this is not a 1.0.0 release.
 
 ## Implemented
 
 - Architecture, Spring Boot/React foundation, crop engine, A4 layout engine, versioned APIs, and responsive Passport Photo workspace.
-- Manual crop and A4 generation; automatic face detection remains unavailable because no concrete face detector/model is installed.
+- Manual crop and A4 generation remain available; YuNet-backed automatic face detection is connected when its local model is installed.
+- YuNet 2023mar face detection through ONNX Runtime Java, using an explicitly installed checksum-pinned model. Inference never downloads model files.
+- `POST /api/v1/passport/auto-process` reuses the crop, local MODNet background, A4 layout, and PDF engines. Its multipart response contains the photo, full-resolution A4 PNG, PDF, and processing manifest without Base64.
+- Upload now starts the automatic workflow. Manual crop and multiple-face selection remain available when automation cannot safely continue.
 - Local MODNet ONNX background-removal adapter behind a `BackgroundRemover` interface, with validated model metadata, bounded single-request inference, aspect-preserving preprocessing, soft alpha mapping, solid-color composition, and exact output dimensions.
 - `POST /api/v1/passport/background` returns a no-store PNG. The frontend provides local processing action, blue default color picker, side-by-side original/result review, reprocessing, accept/reject, and feeds the selected version to A4 layout.
 - The model setup script downloads only when explicitly run and verifies the pinned SHA-256. Model files are ignored by Git; inference has no network behavior.
@@ -28,16 +31,21 @@
 
 - Current frontend verification passed: 8 tests, ESLint, TypeScript strict check, Prettier check, and Vite production build.
 - Backend verification of the current worktree is blocked: the available JDK is 21 while the project targets Java 25; stale Java 25 class files also prevented incremental tests, and Maven clean could not remove the existing target directory.
-- The configured face detector remains unavailable. Browser end-to-end testing and approved portrait visual review have not been performed.
-- The frontend API client now rejects API base URLs outside loopback. Runtime model checksum validation was added but still needs Java verification.
+- Automated one-click route coverage is added. Browser end-to-end testing and approved portrait visual review have not been performed.
+- Runtime YuNet model checksum validation and actual ONNX blank-image inference were verified with Java 25.
 - Release readiness is **NOT READY**. See `TEST_REPORT.md` for the evidence matrix and checklist. Phase 9 prepares a preview package, but no release artifact was built.
 
 ## Remaining limitations
 
-- Automatic face detection and auto-crop are still unavailable.
+- No approved real portrait fixture was supplied. Positive real-portrait detection, full-body/edge cases, and actual crop framing remain visually unverified.
+- Background-removal visual quality cannot be guaranteed; the user must review the result.
+- The one-click pipeline uses the default 35 × 45 mm preset; alternate presets are not wired through MODNet.
+- PDF A4 page size is integration-tested. Real browser print-dialog invocation and physical printer scaling remain unverified; choose A4 and actual size / 100%.
+- Model registry status checks for both files' presence; full checksum/metadata validation occurs when each processing adapter initializes.
+- Gemini and other remote image analysis are excluded under the local-only photo privacy requirement.
+
 - Background-removal visual quality cannot be guaranteed; the user must review the result.
 - Only the default 35 × 45 mm preset is wired to the background endpoint.
-- Printing and other productivity tools are not implemented.
 
 ## Phase 9 release preparation
 

@@ -14,7 +14,7 @@ import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(classes=OcWorkDoneApplication.class)
+@SpringBootTest(classes=OcWorkDoneApplication.class, properties = "oc-work-done.face.model-path=target/missing-yunet-test-model.onnx")
 @AutoConfigureMockMvc
 class FaceDetectorUnavailableIntegrationTest {
     @Autowired MockMvc mockMvc;

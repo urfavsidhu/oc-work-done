@@ -2,7 +2,7 @@
 
 **Everyday tasks. One click away.**
 
-OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, manual passport-photo crop workspace, deterministic A4 layout renderer, and versioned local processing APIs. Background removal uses an explicitly installed local MODNet ONNX model; automatic face detection remains unavailable until its local engine is implemented.
+OC Work Done is a local-first productivity toolbox. This repository contains a Java/Spring Boot API, responsive React dashboard, Passport Photo Maker, local YuNet face detection and MODNet background removal, deterministic A4 layout, and a print-ready PDF workflow. Photos stay on the user's device.
 
 ## Stack
 
@@ -21,7 +21,7 @@ Use two PowerShell terminals from the repository root. Install a Java 25 JDK and
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-$env:OC_WORK_DONE_API_PORT = '8080'
+$env:OC_WORK_DONE_API_PORT = '18080'
 Set-Location .\backend
 .\mvnw.cmd spring-boot:run
 ```
@@ -45,10 +45,10 @@ Read the [Windows installation guide](docs/INSTALLATION.md), [user guide](docs/U
 
 ## Foundation endpoints
 
-- `GET http://127.0.0.1:8080/api/health` — local backend health.
-- `GET http://127.0.0.1:8080/api/tools` — authoritative tool metadata; Passport Photo Maker currently reports `COMING_SOON`.
+- `GET http://127.0.0.1:18080/api/health` — local backend health.
+- `GET http://127.0.0.1:18080/api/tools` — authoritative tool metadata; Passport Photo Maker availability reflects installed processing models.
 
-The backend binds to `127.0.0.1`. Development CORS allows only `http://localhost:5173` by default; the release profile serves static React assets and API from `http://127.0.0.1:8080`. Photo APIs are `GET /api/v1/passport/presets` and multipart `POST /detect`, `/crop`, and `/layout`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
+The backend binds to `127.0.0.1`. Development uses port `18080` to avoid the common Oracle listener collision on `8080`, and CORS allows only `http://localhost:5173` by default. The release profile explicitly serves static React assets and API from `http://127.0.0.1:8080`. Photo APIs include the one-click `POST /api/v1/passport/auto-process`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
 
 ## Verification commands
 
@@ -74,8 +74,8 @@ Generate full-resolution and preview A4 sheets with synthetic illustrated portra
 
 ## Passport Photo workflow
 
-The workspace accepts JPEG/PNG images, lets the user review and adjust a fixed-ratio manual crop, previews the backend-rendered photo, and requests an A4 PNG layout. The tool registry still reports `COMING_SOON` because face detection is not available. See [Frontend documentation](frontend/README.md) for current behavior and limits.
+The workspace starts one-click local processing after a valid JPEG/PNG is selected. It uses YuNet detection, crop framing, local MODNet background composition, a 25-copy A4 sheet, and PDF output. Detection/model failures stop the automated pipeline and leave the manual workflow available. See [Frontend documentation](frontend/README.md) and [API Contracts](docs/API_CONTRACTS.md).
 
 ## Scope and privacy
 
-The local API accepts multipart photos and processes them in memory/request-scoped temporary storage. No database, remote processing, or printing is included. Automatic detection returns `MODEL_UNAVAILABLE` until a local detector is configured. Photo processing must remain local by default; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).
+The local API accepts multipart photos and processes them in memory/request-scoped temporary storage. No database or remote processing is included. Print uses the user's browser print dialog from the generated A4 PDF; it never prints silently. Install both pinned local models before automatic processing. Review photo framing and background edges and verify printer scaling is set to A4 actual size / 100%. Photo processing must remain local; see [Privacy and Security](docs/PRIVACY_AND_SECURITY.md). Start with [AGENTS.md](AGENTS.md), [Architecture](docs/ARCHITECTURE.md), and [Project Status](docs/PROJECT_STATUS.md).

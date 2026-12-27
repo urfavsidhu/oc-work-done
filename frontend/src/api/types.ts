@@ -64,6 +64,24 @@ export interface CropFailureResponse {
   detections: FaceDetection[];
 }
 
+export interface AutoProcessManifest {
+  status: 'COMPLETED';
+  photoWidthPixels: number;
+  photoHeightPixels: number;
+  sheetWidthPixels: number;
+  sheetHeightPixels: number;
+  quantity: number;
+  warnings: string[];
+}
+
+export interface AutoProcessResult {
+  manifest: AutoProcessManifest;
+  crop: Blob;
+  photo: Blob;
+  sheet: Blob;
+  pdf: Blob;
+}
+
 export interface ManualCrop {
   x: number;
   y: number;

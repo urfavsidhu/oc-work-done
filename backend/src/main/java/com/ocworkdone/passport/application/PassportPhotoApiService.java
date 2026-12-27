@@ -10,6 +10,12 @@ import com.ocworkdone.shared.exceptions.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -146,6 +152,47 @@ public class PassportPhotoApiService {
         } finally { loaded.image().flush(); }
     }
 
+    /** Runs the existing crop, local matting, layout, and PDF engines in order without writing user photos to disk. */
+    public AutoProcessOutcome autoProcess(MultipartFile file, AutoProcessRequest request) {
+        AutoProcessRequest options = request == null ? new AutoProcessRequest(null, null, null, null) : request;
+        CropOutcome crop = crop(file, new PassportCropRequest(CropMode.AUTO, DEFAULT_PRESET.id(), options.selectedFaceIndex(), null));
+        if (!crop.successful()) return new AutoProcessOutcome(null, null, null, null, null, crop.failure());
+        ByteArrayMultipartFile cropped = new ByteArrayMultipartFile("file", "passport-photo.jpg", "image/jpeg", crop.jpeg());
+        byte[] composed = removeBackground(cropped, new BackgroundRemovalRequest(options.effectiveBackgroundColor()));
+        ByteArrayMultipartFile processed = new ByteArrayMultipartFile("photos", "passport-photo.png", "image/png", composed);
+        int quantity = options.effectiveQuantity();
+        List<MultipartFile> copies = new ArrayList<>(quantity);
+        for (int index = 0; index < quantity; index++) copies.add(processed);
+        LayoutOutcome sheet = layout(copies, options.layout());
+        byte[] pdf = createA4Pdf(sheet.png());
+        return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", DEFAULT_PRESET.outputWidthPixels(),
+                DEFAULT_PRESET.outputHeightPixels(), sheet.widthPixels(), sheet.heightPixels(), quantity,
+                List.of("Review the generated portrait and background before use.")),
+                crop.jpeg(), composed, sheet.png(), pdf, null);
+    }
+
+    private static byte[] createA4Pdf(byte[] sheetPng) {
+        float widthPoints = 210f * 72f / 25.4f;
+        float heightPoints = 297f * 72f / 25.4f;
+        try (PDDocument document = new PDDocument()) {
+            PDPage page = new PDPage(new PDRectangle(widthPoints, heightPoints));
+            document.addPage(page);
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(sheetPng));
+            if (image == null) throw new IOException("Rendered sheet was not a readable PNG");
+            try {
+                PDImageXObject pdfImage = LosslessFactory.createFromImage(document, image);
+                try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                    content.drawImage(pdfImage, 0, 0, widthPoints, heightPoints);
+                }
+            } finally { image.flush(); }
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            document.save(output);
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "PDF_GENERATION_FAILED", "The A4 PDF could not be generated.");
+        }
+    }
+
     private LoadedImage load(MultipartFile file) {
         if(file==null||file.isEmpty()) throw badRequest("INVALID_IMAGE","A non-empty image file is required.");
         try(InputStream input=file.getInputStream()) { return imageLoader.load(input); }
@@ -217,5 +264,22 @@ public class PassportPhotoApiService {
 
     public record CropOutcome(byte[] jpeg, CropFailureResponse failure) { public boolean successful(){return jpeg!=null;} }
     public record LayoutOutcome(byte[] png,int widthPixels,int heightPixels) { }
+    public record AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] photoPng,
+                                     byte[] sheetPng, byte[] pdf, CropFailureResponse failure) {
+        public AutoProcessOutcome(CropFailureResponse failure) { this(null, null, null, null, null, failure); }
+        public AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] photoPng,
+                                  byte[] sheetPng, byte[] pdf) { this(manifest, cropJpeg, photoPng, sheetPng, pdf, null); }
+        public boolean successful() { return failure == null; }
+    }
+    private record ByteArrayMultipartFile(String name, String originalFilename, String contentType, byte[] bytes) implements MultipartFile {
+        @Override public String getName() { return name; }
+        @Override public String getOriginalFilename() { return originalFilename; }
+        @Override public String getContentType() { return contentType; }
+        @Override public boolean isEmpty() { return bytes.length == 0; }
+        @Override public long getSize() { return bytes.length; }
+        @Override public byte[] getBytes() { return bytes.clone(); }
+        @Override public InputStream getInputStream() { return new ByteArrayInputStream(bytes); }
+        @Override public void transferTo(File destination) throws IOException { java.nio.file.Files.write(destination.toPath(), bytes); }
+    }
     private static final class ImageOutputLimitException extends IOException { }
 }

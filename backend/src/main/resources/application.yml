@@ -15,7 +15,7 @@ spring:
       file-size-threshold: 1MB
 server:
   address: 127.0.0.1
-  port: ${OC_WORK_DONE_API_PORT:8080}
+  port: ${OC_WORK_DONE_API_PORT:18080}
   tomcat:
     max-swallow-size: 25MB
     threads:
@@ -34,3 +34,5 @@ oc-work-done:
     allowed-origin: ${OC_WORK_DONE_DEV_ORIGIN:http://localhost:5173}
   background:
     model-path: ${OC_WORK_DONE_MODNET_PATH:models/modnet_photographic_portrait_matting.onnx}
+  face:
+    model-path: ${OC_WORK_DONE_YUNET_PATH:models/face_detection_yunet_2023mar.onnx}

@@ -38,7 +38,7 @@ Open two PowerShell terminals in the repository root.
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-25'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-$env:OC_WORK_DONE_API_PORT = '8080'
+$env:OC_WORK_DONE_API_PORT = '18080'
 Set-Location .\backend
 .\mvnw.cmd clean verify
 .\mvnw.cmd spring-boot:run
@@ -61,9 +61,9 @@ Open the local Vite address printed by the command, normally `http://localhost:5
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `OC_WORK_DONE_API_PORT` | `8080` | Local Spring Boot port. |
+| `OC_WORK_DONE_API_PORT` | `18080` | Local Spring Boot development port; the release preview pins its same-origin server to 8080. |
 | `OC_WORK_DONE_DEV_ORIGIN` | `http://localhost:5173` | The single allowed browser origin in the `dev` profile. |
-| `VITE_API_BASE_URL` | `http://127.0.0.1:8080/api` | Frontend API base URL; set in `frontend/.env.local`. |
+| `VITE_API_BASE_URL` | `http://127.0.0.1:18080/api` | Frontend API base URL; set in `frontend/.env.local`. |
 
 CORS is limited to `/api/**`, `GET`/`POST`/`OPTIONS`, and `Accept`/`Content-Type` headers, with credentials disabled. API requests also validate exact `Origin`, loopback `Host`, and cross-site Fetch Metadata. Multipart uploads are capped at 20 MiB per file and 25 MiB per request. These are local protections, not a complete defense against all local web threats; see [Privacy and Security](PRIVACY_AND_SECURITY.md). Do not set origins to `*`.
 
@@ -95,4 +95,4 @@ The versioned multipart photo APIs are covered by MockMvc integration tests in `
 
 ## Current scope
 
-The dashboard and responsive Passport Photo workspace are implemented. Manual cropping and A4 layout call the Java API. The backend tool registry remains `COMING_SOON` because automatic detection returns unavailable until a local face-detector model is configured. OpenCV, ONNX Runtime, and model files are not in the dependency graph. Background replacement, printing, a database, authentication, and cloud services are not included.
+The dashboard and responsive Passport Photo workspace call the local Java API. YuNet face detection and MODNet background replacement use the included ONNX Runtime dependency with manually installed, checksum-verified model files. Model files are not committed or downloaded during processing. Manual crop remains available when face detection cannot confidently choose a face. Printing is not part of the current release profile.

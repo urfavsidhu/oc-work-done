@@ -1,5 +1,6 @@
 import type {
   ApiErrorResponse,
+  AutoProcessResult,
   CropFailureResponse,
   CropRequest,
   FaceDetectionResponse,
@@ -10,7 +11,7 @@ import type {
   ToolListResponse,
 } from './types';
 
-const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080/api';
+const configuredBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:18080/api';
 const apiBaseUrl = configuredBaseUrl.replace(/\/+$/, '');
 
 function localApiUrl(path: string): string {
@@ -94,6 +95,7 @@ async function imageRequest(path: string, form: FormData, signal?: AbortSignal):
         : (error?.message ?? 'The local backend returned an error.'),
       response.status,
       error?.code,
+      error ?? undefined,
     );
   }
   return response.blob();
@@ -154,4 +156,34 @@ export function createLayout(
   for (let index = 0; index < quantity; index += 1) form.append('photos', photo);
   addJsonPart(form, layout);
   return imageRequest('/v1/passport/layout', form, signal);
+}
+
+export async function autoProcessPhoto(
+  file: File,
+  options: { quantity: number; backgroundColor: string; layout: LayoutRequest },
+  signal?: AbortSignal,
+): Promise<AutoProcessResult> {
+  const form = new FormData();
+  form.append('file', file);
+  addJsonPart(form, options);
+  const response = await fetch(localApiUrl('/v1/passport/auto-process'), {
+    method: 'POST', body: form, signal,
+    headers: { Accept: 'multipart/form-data, application/json' }, cache: 'no-store',
+  }).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new ApiClientError('The local backend could not be reached.');
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => null) as ApiErrorResponse | CropFailureResponse | null;
+    throw new ApiClientError(error && 'detail' in error ? error.detail : error?.message ?? 'The local backend returned an error.', response.status, error?.code, error ?? undefined);
+  }
+  const parts = await response.formData();
+  const manifestPart = parts.get('manifest');
+  const crop = parts.get('crop');
+  const photo = parts.get('photo');
+  const sheet = parts.get('sheet');
+  const pdf = parts.get('pdf');
+  if (typeof manifestPart !== 'string' || !(crop instanceof Blob) || !(photo instanceof Blob) || !(sheet instanceof Blob) || !(pdf instanceof Blob))
+    throw new ApiClientError('The backend returned an incomplete processing result.');
+  return { manifest: JSON.parse(manifestPart) as AutoProcessResult['manifest'], crop, photo, sheet, pdf };
 }

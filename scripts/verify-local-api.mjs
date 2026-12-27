@@ -1,4 +1,4 @@
-const baseUrl = (process.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080/api').replace(/\/+$/, '');
+const baseUrl = (process.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:18080/api').replace(/\/+$/, '');
 const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
 const requestHeaders = {
   Accept: 'application/json',
@@ -27,7 +27,7 @@ if (!toolsResponse.ok) {
 }
 const toolList = await toolsResponse.json();
 const passportTool = toolList.tools?.find((tool) => tool.id === 'passport-photo-maker');
-if (!passportTool || passportTool.availability !== 'COMING_SOON') {
+if (!passportTool || !['AVAILABLE', 'COMING_SOON'].includes(passportTool.availability)) {
   throw new Error('Passport Photo Maker metadata is missing or has an incorrect availability');
 }
 

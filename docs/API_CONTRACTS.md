@@ -15,13 +15,28 @@ Phase 5 exposes the existing in-memory crop and A4 engines. The photo APIs are v
 
 ## Endpoints
 
+### `POST /api/v1/passport/auto-process`
+
+Runs the existing detection/crop, local background-composition, A4 layout, and PDF generation engines in sequence. It accepts multipart `file` (required JPEG or PNG) and an optional JSON `request` part. Request fields are `quantity` (integer 1–25, default 25), `selectedFaceIndex` (zero-based, only needed for multiple faces), `backgroundColor` (six-digit hex, default `#2563EB`), and optional `layout` with the same nullable fields/defaults as the `/layout` request. The current workflow uses the 35 × 45 mm, 300 DPI preset (413 × 531 px).
+
+On success, the endpoint returns `200 multipart/form-data` with `manifest` (JSON), `crop` (JPEG), `photo` (background-composited PNG), `sheet` (full-resolution A4 PNG), and `pdf` (single-page A4 PDF) parts. The response is `Cache-Control: no-store`; image bytes are binary multipart fields, not Base64. A crop failure returns `422 application/json` with the existing `CropFailureResponse`, including face detections when available. Missing/invalid local models return their model-specific `503` error. No uploaded input or output is persisted by the application.
+
+Example:
+
+```powershell
+$request = '{"quantity":25,"backgroundColor":"#2563EB"}'
+curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" http://127.0.0.1:18080/api/v1/passport/auto-process --output result.multipart
+```
+
+The browser parses the multipart response and provides individual photo, A4 PNG, and PDF previews/downloads. The print control opens the browser print dialog; choose A4 and actual size / 100% scale. Review the generated photo before printing.
+
 ### `GET /api/health`
 
 Returns `200 application/json`: `{ "status": "ok" }`.
 
 ### `GET /api/tools`
 
-Returns the static authoritative tool registry. Passport Photo Maker remains `COMING_SOON` until the complete UI workflow and detector are available.
+Returns authoritative tool metadata. Passport Photo Maker is `AVAILABLE` when both configured local model files exist; otherwise it is `COMING_SOON`. A corrupt/incompatible file can still fail at processing time with a model-specific `503`.
 
 ### `GET /api/v1/passport/presets`
 
@@ -31,7 +46,7 @@ Returns `200 application/json` with available preset metadata. Initial list cont
 
 Consumes `multipart/form-data` with required `file` (JPEG/PNG). Returns `200 application/json` with `status`, face `detections`, source-pixel `bounds`, confidence, available landmarks, and warning codes. No-face, low-confidence, and multiple-face results are explicit statuses; the endpoint never chooses an arbitrary detection.
 
-If no local detector is configured (the current default), returns `503 application/json` with code `MODEL_UNAVAILABLE`. No model is downloaded by the server.
+If the local detector model is missing or invalid, returns `503 application/json` with code `MODEL_UNAVAILABLE`. No model is downloaded by the server.
 
 Example:
 
@@ -118,6 +133,6 @@ Start the backend from `backend/` with Java 25 and `.\mvnw.cmd spring-boot:run`.
 
 ## Limitations
 
-- The default runtime has no concrete face detector/model; detect and AUTO crop return `MODEL_UNAVAILABLE`. Tests use a deterministic mock detector for integration coverage.
+- YuNet is implemented using ONNX Runtime Java and the pinned OpenCV Zoo YuNet 2023mar tensor format. The API uses deterministic mock detectors for route tests; a separate blank-image test exercises real ONNX inference. No approved portrait fixture is available for a positive detection, crop framing, or visual-quality evaluation.
 - No async job API, server-side cancellation, rate limiting, authentication, print endpoint, or persistence is included. Background removal is synchronous, local, and separately model-configured.
 - Origin/Host validation and CORS are local protections, not a substitute for OS-level isolation or a fully designed per-session request capability.

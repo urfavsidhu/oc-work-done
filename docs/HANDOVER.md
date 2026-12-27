@@ -2,13 +2,13 @@
 
 ## Product purpose
 
-OC Work Done is a local-first productivity toolbox. Passport Photo Maker is the first tool. The Spring Boot server binds to loopback; the app has no accounts, database, printing, or cloud processing.
+OC Work Done is a local-first productivity toolbox. Passport Photo Maker is the first tool. The Spring Boot server binds to loopback; the app has no accounts, database, or cloud processing.
 
 ## Current implementation and release status
 
 Phases 1–7 implementation is present. Phase 8 audit and Phase 9 release preparation are documented. A single-origin Spring Boot release profile and Windows launcher have been added, but the JAR was not built or tested because this environment has Java 8 on PATH instead of Java 25. **This is not a Version 1.0.0 release; release readiness is NOT READY.**
 
-Manual crop, optional locally installed MODNet background replacement, A4 layout and download exist. Automatic face detection remains unavailable and the tool registry reports `COMING_SOON`. Background removal must not be represented as guaranteed portrait quality.
+Upload automatically runs local YuNet detection, crop, MODNet background replacement, A4 layout, and PDF generation through `POST /api/v1/passport/auto-process`. Manual crop and face selection remain available when automation cannot safely continue. Both local model files must be installed. Portrait framing and background edge quality have not been visually checked using an approved real portrait; do not promise official photo compliance.
 
 The latest UI redesign refreshed the presentation layer only. Shared visual tokens and semantic styles are in `frontend/src/styles.css`; the responsive app shell and dashboard markup are in `frontend/src/app/AppLayout.tsx` and `frontend/src/features/dashboard/DashboardPage.tsx`. Passport Photo workflow markup only received presentation class updates and a corrected footer sentence. The API client, feature state/hooks, event handlers, registry, and crop geometry were preserved.
 
@@ -23,7 +23,8 @@ Vercel deployment remains unconfigured. The browser API client accepts loopback 
 - Windows preview uses loopback `127.0.0.1:8080`; this fixed port matches the production frontend API URL.
 - Java runtime and MODNet model are not bundled. The model has a pinned checksum, but third-party dataset provenance and redistribution review remain open.
 - No PWA was added; it cannot launch the local Java backend and is unnecessary for this launcher workflow.
-- Printing remains out of scope.
+- Print opens the browser print dialog from the generated PDF; it does not print silently. Use A4 at actual size / 100%.
+- Gemini and other remote photo-analysis services are excluded by the local-only privacy requirement.
 
 ## Repository navigation
 
@@ -50,7 +51,7 @@ Development still uses the separate commands in `docs/DEVELOPMENT_SETUP.md`. The
 
 ## Known issues and next task
 
-- Automatic face detection/automatic crop is unavailable.
+- Real-portrait detection and visual crop quality have not been verified with approved test photos.
 - No approved portrait set or browser E2E coverage verifies portrait quality or the complete workflow.
 - Current backend code and runtime model checksum check have no clean Java 25 verification from the Phase 8 environment.
 - Release profile, direct route refresh, launcher readiness/conflict/shutdown, offline behavior, and clean-machine install/uninstall remain untested.

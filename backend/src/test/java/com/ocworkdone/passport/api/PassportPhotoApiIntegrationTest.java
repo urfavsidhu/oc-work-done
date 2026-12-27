@@ -22,6 +22,7 @@ import java.io.ByteArrayInputStream;
 import java.util.List;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -143,6 +144,45 @@ class PassportPhotoApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG))
                 .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")));
         verify(backgroundRemover).remove(any(),eq(new Color(0x12,0x3A,0xBC)));
+    }
+
+    @Test void oneClickReturnsPhotoSheetAndA4PdfWithoutBase64() throws Exception {
+        when(backgroundRemover.remove(any(),any())).thenAnswer(invocation -> {
+            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = output.createGraphics();
+            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
+            finally { graphics.dispose(); }
+            return output;
+        });
+        var response = mockMvc.perform(multipart("/api/v1/passport/auto-process")
+                        .file(pngPart("file", 1200, 1600))
+                        .file(jsonPart("request", "{\"quantity\":1,\"backgroundColor\":\"#2563EB\"}"))
+                        .header("Origin", ORIGIN))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn();
+        byte[] body = response.getResponse().getContentAsByteArray();
+        String boundary = response.getResponse().getContentType().split("boundary=")[1];
+        String asText = new String(body, java.nio.charset.StandardCharsets.ISO_8859_1);
+        assertTrue(asText.contains("name=\"manifest\""));
+        assertTrue(asText.contains("name=\"crop\""));
+        assertTrue(asText.contains("name=\"photo\""));
+        assertTrue(asText.contains("name=\"sheet\""));
+        assertTrue(asText.contains("name=\"pdf\""));
+        assertTrue(asText.contains("%PDF-"));
+        assertTrue(asText.contains("\"quantity\":1"));
+        assertTrue(asText.contains("--" + boundary + "--"));
+        String pdfHeader = "name=\"pdf\"; filename=\"passport-sheet.pdf\"\r\nContent-Type: application/pdf\r\n\r\n";
+        int pdfStart = asText.indexOf(pdfHeader) + pdfHeader.length();
+        int pdfEnd = asText.indexOf("\r\n--" + boundary + "--", pdfStart);
+        byte[] pdfBytes = java.util.Arrays.copyOfRange(body, pdfStart, pdfEnd);
+        try (var document = org.apache.pdfbox.Loader.loadPDF(pdfBytes)) {
+            assertEquals(1, document.getNumberOfPages());
+            assertEquals(210f * 72f / 25.4f, document.getPage(0).getMediaBox().getWidth(), 0.05f);
+            assertEquals(297f * 72f / 25.4f, document.getPage(0).getMediaBox().getHeight(), 0.05f);
+        }
+        verify(backgroundRemover).remove(any(), eq(new Color(0x25, 0x63, 0xEB)));
     }
 
     @Test void originHostAndCrossSiteFetchAreRejected() throws Exception {

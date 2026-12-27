@@ -167,7 +167,7 @@ export function CropEditor({
           tabIndex={0}
         >
           <span className="pointer-events-none absolute left-2 top-2 rounded bg-neutral-950/75 px-1.5 py-1 text-[10px] font-semibold text-white">
-            35 Ã— 45 mm
+            35 × 45 mm
           </span>
           <button
             aria-label="Resize crop frame. Arrow keys enlarge or reduce while keeping the photo ratio."
@@ -195,7 +195,7 @@ export function CropEditor({
       </div>
       <p className="text-center text-xs leading-5 text-neutral-600">
         Drag the frame to move it. Use the lower-right handle to resize. Keyboard: arrows move,
-        Shift + arrows move farther, + / âˆ’ resize.
+        Shift + arrows move farther, + / − resize.
       </p>
     </div>
   );

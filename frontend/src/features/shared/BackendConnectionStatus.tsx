@@ -17,7 +17,7 @@ export function BackendConnectionStatus() {
   }, []);
 
   const label = {
-    checking: 'Checking backendâ€¦',
+    checking: 'Checking backend…',
     connected: 'Backend connected',
     disconnected: 'Backend offline',
   }[state];
