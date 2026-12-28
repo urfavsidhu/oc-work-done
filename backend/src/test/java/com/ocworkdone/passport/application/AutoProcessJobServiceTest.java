@@ -100,7 +100,8 @@ class AutoProcessJobServiceTest {
 
     private static PassportPhotoApiService.AutoProcessOutcome successfulOutcome() {
         return new PassportPhotoApiService.AutoProcessOutcome(
-                new AutoProcessManifest("COMPLETED", 413, 531, 2480, 3508, 1, List.of()),
+                new AutoProcessManifest("COMPLETED", 413, 531, 2480, 3508, 1,
+                        new com.ocworkdone.passport.api.CropBoundsResponse(0, 0, 413, 531), List.of()),
                 new byte[]{1}, new byte[]{2}, new byte[]{3}, new byte[]{4});
     }
 }

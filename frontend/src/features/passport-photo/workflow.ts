@@ -1,5 +1,48 @@
 import type { LayoutRequest, ManualCrop } from '../../api/types';
 
+export type PassportWorkflowState =
+  | 'IDLE'
+  | 'VALIDATING'
+  | 'CONNECTING'
+  | 'PROCESSING'
+  | 'NEEDS_USER_INPUT'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export function workflowStep(state: PassportWorkflowState): 1 | 2 | 3 {
+  if (state === 'IDLE' || state === 'VALIDATING') return 1;
+  if (state === 'COMPLETED') return 3;
+  return 2;
+}
+
+/** A ref-backed instance prevents upload/drop/retry events from starting duplicate jobs. */
+export class ProcessingRequestGate {
+  private active = false;
+
+  acquire(): boolean {
+    if (this.active) return false;
+    this.active = true;
+    return true;
+  }
+
+  release(): void {
+    this.active = false;
+  }
+}
+
+export function a4PreviewRows(photoCount: number, photosPerRow: number): number[][] {
+  if (!Number.isInteger(photoCount) || photoCount < 1 || !Number.isInteger(photosPerRow) || photosPerRow < 1) {
+    return [];
+  }
+  return Array.from({ length: Math.ceil(photoCount / photosPerRow) }, (_, row) =>
+    Array.from(
+      { length: Math.min(photosPerRow, photoCount - row * photosPerRow) },
+      (_item, column) => row * photosPerRow + column,
+    ),
+  );
+}
+
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_SIDE = 8000;
 export const MAX_IMAGE_PIXELS = 40_000_000;

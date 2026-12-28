@@ -10,6 +10,8 @@ import {
   hasCloudPhotoConsent,
   isCloudApiConfigured,
   removePhotoBackground,
+  revokeCloudPhotoConsent,
+  type BackendConnectionState,
 } from '../../api/client';
 import type {
   AutoProcessJobStatus,
@@ -19,12 +21,17 @@ import type {
   PhotoPreset,
 } from '../../api/types';
 import { CropEditor } from './CropEditor';
+import { ProcessingPanel } from './ProcessingPanel';
 import {
   areImageDimensionsSupported,
+  a4PreviewRows,
   getSheetCapacity,
   hasValidLayoutSettings,
   initialCrop,
   isSupportedImage,
+  ProcessingRequestGate,
+  workflowStep,
+  type PassportWorkflowState,
 } from './workflow';
 
 const DEFAULT_PRESET: PhotoPreset = {
@@ -78,21 +85,6 @@ const WARNING_LABELS: Record<string, string> = {
   UNSUPPORTED_IMAGE_FORMAT: 'Choose a JPEG or PNG image.',
   CORRUPTED_IMAGE: 'This image could not be read. Try another JPEG or PNG file.',
 };
-
-const PROCESSING_STAGE_LABELS: Record<string, string> = {
-  VALIDATE_UPLOAD: 'Validate uploaded image',
-  NORMALIZE_ORIENTATION: 'Normalize image orientation',
-  DETECT_FACE: 'Detect face position',
-  CALCULATE_FRAMING: 'Calculate passport framing',
-  CROP_PHOTO: 'Crop the photograph',
-  REMOVE_BACKGROUND: 'Remove the original background',
-  APPLY_BACKGROUND_COLOR: 'Apply selected background color',
-  RENDER_PHOTO: 'Render the passport-size photo',
-  ARRANGE_A4: 'Arrange photos on A4 sheet',
-  PREPARE_PREVIEW: 'Prepare final preview and PDF',
-};
-
-type Step = 1 | 2 | 3;
 
 function readOrientedSize(file: File): Promise<{ width: number; height: number }> {
   return createImageBitmap(file, { imageOrientation: 'from-image' }).then((bitmap) => {
@@ -163,12 +155,14 @@ export function PassportPhotoPage() {
   const [fileError, setFileError] = useState('');
   const [processingError, setProcessingError] = useState('');
   const [processingJob, setProcessingJob] = useState<AutoProcessJobStatus | null>(null);
+  const [processingErrorCode, setProcessingErrorCode] = useState('');
+  const [workflowState, setWorkflowState] = useState<PassportWorkflowState>('IDLE');
+  const [connectionState, setConnectionState] = useState<BackendConnectionState>('CONNECTING');
   const [manualEditing, setManualEditing] = useState(false);
   const [busy, setBusy] = useState<'file' | 'auto' | 'detect' | 'crop' | 'layout' | 'background' | null>(
     null,
   );
   const [dragActive, setDragActive] = useState(false);
-  const [step, setStep] = useState<Step>(1);
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
   const [quantity, setQuantity] = useState(25);
   const [layoutWarning, setLayoutWarning] = useState('');
@@ -178,6 +172,8 @@ export function PassportPhotoPage() {
   const backgroundController = useRef<AbortController | null>(null);
   const autoController = useRef<AbortController | null>(null);
   const requestVersion = useRef(0);
+  const processingGate = useRef(new ProcessingRequestGate());
+  const step = workflowStep(workflowState);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -252,14 +248,7 @@ export function PassportPhotoPage() {
       : 0;
   const previewColumns =
     Number.isInteger(layout.photosPerRow) && layout.photosPerRow > 0 ? layout.photosPerRow : 5;
-  const previewRows = Array.from(
-    { length: Math.ceil(previewPhotoCount / previewColumns) },
-    (_, row) =>
-      Array.from(
-        { length: Math.min(previewColumns, previewPhotoCount - row * previewColumns) },
-        (_item, column) => row * previewColumns + column,
-      ),
-  );
+  const previewRows = a4PreviewRows(previewPhotoCount, previewColumns);
 
   function invalidateDerivedState() {
     requestVersion.current += 1;
@@ -277,27 +266,33 @@ export function PassportPhotoPage() {
     setSheetUrl('');
     setPdfUrl('');
     setProcessingError('');
+    setProcessingErrorCode('');
     setProcessingJob(null);
+    setConnectionState('CONNECTING');
     setManualEditing(false);
     setLayoutWarning('');
-    setStep(1);
+    setWorkflowState('IDLE');
   }
 
   async function acceptFile(nextFile: File | undefined) {
     if (!nextFile) return;
+    revokeCloudPhotoConsent();
     invalidateDerivedState();
     const version = requestVersion.current;
+    setWorkflowState('VALIDATING');
     setBusy('file');
     setFileError('');
     const maximumFileMiB = isCloudApiConfigured() ? 8 : 20;
     if (nextFile.size > maximumFileMiB * 1024 * 1024) {
       setFileError(`The image must be ${maximumFileMiB} MiB or smaller for this backend.`);
       setBusy(null);
+      setWorkflowState('IDLE');
       return;
     }
     if (!isSupportedImage(nextFile)) {
       setFileError('Choose a JPEG or PNG image.');
       setBusy(null);
+      setWorkflowState('IDLE');
       return;
     }
     try {
@@ -308,6 +303,7 @@ export function PassportPhotoPage() {
           'The oriented image dimensions exceed the supported 8000-pixel side or 40-megapixel limit.',
         );
         setBusy(null);
+        setWorkflowState('IDLE');
         return;
       }
       const url = URL.createObjectURL(nextFile);
@@ -317,82 +313,118 @@ export function PassportPhotoPage() {
       setSourceHeight(dimensions.height);
       setCrop(initialCrop(dimensions.width, dimensions.height, aspectRatio));
       setManualEditing(false);
-      setStep(1);
+      setWorkflowState('IDLE');
       setBusy(null);
       if (apiMode === 'misconfigured') {
+        setConnectionState('FAILED');
+        setProcessingErrorCode('API_NOT_CONFIGURED');
         setProcessingError('The API address is not configured correctly. Set VITE_API_BASE_URL to the local API for development or the HTTPS Render API for production. The photo has not been sent.');
+        setWorkflowState('FAILED');
+      } else if (!isCloudApiConfigured() || hasCloudPhotoConsent()) {
+        void startAutomaticProcessing('AUTO', nextFile, null);
       }
     } catch {
       if (version !== requestVersion.current) return;
       setFileError('This image could not be decoded. Try another JPEG or PNG.');
       setBusy(null);
+      setWorkflowState('IDLE');
     }
   }
 
-  async function startAutomaticProcessing(mode: 'AUTO' | 'MANUAL' = 'AUTO') {
-    if (!file || busy !== null) return;
+  async function startAutomaticProcessing(
+    mode: 'AUTO' | 'MANUAL' = 'AUTO',
+    photoFile: File | null = file,
+    faceIndex: number | null = selectedFace,
+  ) {
+    if (!photoFile || !processingGate.current.acquire()) return;
     if (apiMode === 'misconfigured') {
+      processingGate.current.release();
+      setConnectionState('FAILED');
       setProcessingError('The API address is not configured correctly. Set VITE_API_BASE_URL before processing. The photo has not been sent.');
+      setProcessingErrorCode('API_NOT_CONFIGURED');
+      setWorkflowState('FAILED');
       return;
     }
     if (isCloudApiConfigured() && !hasCloudPhotoConsent()) {
+      processingGate.current.release();
       setProcessingError('Confirm cloud processing below before sending this photo to the remote backend.');
       return;
     }
     if (mode === 'MANUAL' && !crop) {
+      processingGate.current.release();
       setProcessingError('Adjust the crop rectangle before continuing.');
       return;
     }
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 25 || quantity > capacity.total) {
+      processingGate.current.release();
       setProcessingError('Choose a whole number of copies that fits the A4 sheet (1–25).');
+      setWorkflowState('NEEDS_USER_INPUT');
       return;
     }
     const version = requestVersion.current;
     const controller = clearController(autoController);
     setBusy('auto');
     setProcessingError('');
+    setProcessingErrorCode('');
     setProcessingJob(null);
     setDetection(null);
-    setStep(2);
+    setManualEditing(false);
+    setConnectionState('CONNECTING');
+    setWorkflowState('CONNECTING');
     try {
-      const result = await autoProcessPhoto(file, {
+      const result = await autoProcessPhoto(photoFile, {
         quantity,
         backgroundColor,
         presetId: preset.id,
         mode,
-        ...(mode === 'AUTO' && selectedFace !== null ? { selectedFaceIndex: selectedFace } : {}),
+        ...(mode === 'AUTO' && faceIndex !== null ? { selectedFaceIndex: faceIndex } : {}),
         ...(mode === 'MANUAL' && crop ? { manualCrop: {
           x: Math.round(crop.x), y: Math.round(crop.y),
           width: Math.round(crop.width), height: Math.round(crop.height),
         } } : {}),
         layout: { ...layout, photoWidthMm: preset.widthMillimeters,
           photoHeightMm: preset.heightMillimeters, dpi: preset.dpi },
-      }, controller.signal, setProcessingJob);
+      }, controller.signal, (status) => {
+        if (version === requestVersion.current) {
+          setProcessingJob(status);
+          setWorkflowState('PROCESSING');
+        }
+      }, (state) => {
+        if (version === requestVersion.current) {
+          setConnectionState(state);
+          if (state === 'CONNECTED') setWorkflowState('PROCESSING');
+          if (state === 'FAILED') setWorkflowState('FAILED');
+        }
+      });
       if (version !== requestVersion.current) return;
       setCroppedBlob(result.crop);
+      setCrop(result.manifest.cropBounds);
       setCropUrl(URL.createObjectURL(result.crop));
       setBackgroundBlob(result.photo);
       setBackgroundUrl(URL.createObjectURL(result.photo));
       setUseBackgroundResult(true);
       setSheetUrl(URL.createObjectURL(result.sheet));
       setPdfUrl(URL.createObjectURL(result.pdf));
-      setStep(3);
+      setManualEditing(false);
+      setWorkflowState('COMPLETED');
     } catch (error) {
       if (controller.signal.aborted || version !== requestVersion.current) return;
       setProcessingError(apiMessage(error));
+      setProcessingErrorCode(error instanceof ApiClientError ? error.code ?? '' : 'PROCESSING_FAILED');
       const response = errorDetections(error);
       if (response) {
         setDetection(response);
         if (response.detections.length === 1) setSelectedFace(0);
-        setManualEditing(true);
       }
-      setStep(1);
+      setWorkflowState(response ? 'NEEDS_USER_INPUT' : 'FAILED');
     } finally {
+      processingGate.current.release();
       if (version === requestVersion.current) setBusy(null);
     }
   }
 
   function clearImage() {
+    revokeCloudPhotoConsent();
     invalidateDerivedState();
     setFile(null);
     setSourceUrl('');
@@ -440,7 +472,7 @@ export function PassportPhotoPage() {
       if (version !== requestVersion.current) return;
       setSheetUrl(URL.createObjectURL(result));
       setPdfUrl('');
-      setStep(3);
+      setWorkflowState('COMPLETED');
     } catch (error) {
       if (current.signal.aborted) return;
       setLayoutWarning(apiMessage(error));
@@ -480,6 +512,7 @@ export function PassportPhotoPage() {
     setBackgroundUrl('');
     setUseBackgroundResult(false);
     setSheetUrl('');
+    setPdfUrl('');
   }
 
   function updateLayout<K extends keyof LayoutRequest>(key: K, value: number) {
@@ -501,6 +534,8 @@ export function PassportPhotoPage() {
     autoController.current?.abort();
     setBusy(null);
     setProcessingError('The request was cancelled. You can adjust the photo or try again.');
+    setProcessingErrorCode('CANCELLED');
+    setWorkflowState('CANCELLED');
   }
 
   function printSheet() {
@@ -582,7 +617,7 @@ export function PassportPhotoPage() {
       </div>
 
       <ol aria-label="Photo preparation steps" className="workflow-steps">
-        {(['Add photo', 'Review crop', 'A4 preview'] as const).map((label, index) => (
+        {(['Upload Photo', 'Processing', 'Final Result'] as const).map((label, index) => (
           <li
             key={label}
             aria-current={step === index + 1 ? 'step' : undefined}
@@ -601,79 +636,26 @@ export function PassportPhotoPage() {
           {presetError}
         </p>
       )}
-      {busy && (
-        <div
-          className="panel-soft flex flex-wrap items-center justify-between gap-3 p-3"
-          role="status"
-        >
-          <p aria-live="polite" className="text-sm text-neutral-600">
-            {busy === 'file'
-              ? 'Reading image and orientation…'
-              : busy === 'auto'
-                ? isCloudApiConfigured()
-                  ? 'Sending the consented photo to the backend and preparing the A4 result…'
-                  : 'Finding a face, preparing the photo, and building the A4 sheet locally…'
-              : busy === 'detect'
-                ? 'Checking the image for faces…'
-                : busy === 'crop'
-                  ? 'Rendering your photo locally…'
-                  : busy === 'background'
-                    ? 'Removing the background locally…'
-                    : 'Building the A4 sheet locally…'}
-          </p>
-          <button className="btn-quiet" onClick={cancelRequest} type="button">
-            Cancel request
-          </button>
-        </div>
-      )}
-      {busy === 'auto' && processingJob && (
-        <section aria-label="Automatic processing progress" className="panel-soft space-y-3 p-4" aria-live="polite">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-neutral-900">Preparing your passport photos</h2>
-            <span className="text-sm text-neutral-600">
-              {processingJob.steps.filter((item) => item.status === 'COMPLETED').length} / {processingJob.steps.length} stages complete
-            </span>
-          </div>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-neutral-200"
-            role="progressbar"
-            aria-label="Completed backend processing stages"
-            aria-valuemin={0}
-            aria-valuemax={processingJob.steps.length}
-            aria-valuenow={processingJob.steps.filter((item) => item.status === 'COMPLETED').length}
-          >
-            <div
-              className="h-full rounded-full bg-neutral-900 transition-[width] duration-300 motion-reduce:transition-none"
-              style={{ width: `${(processingJob.steps.filter((item) => item.status === 'COMPLETED').length / processingJob.steps.length) * 100}%` }}
-            />
-          </div>
-          <ol className="grid gap-2 sm:grid-cols-2">
-            {processingJob.steps.map((item) => (
-              <li className="flex items-center gap-2 text-sm" key={item.code}>
-                <span aria-hidden="true" className={`inline-grid size-5 shrink-0 place-items-center rounded-full text-xs ${
-                  item.status === 'COMPLETED' ? 'bg-neutral-900 text-white' :
-                    item.status === 'RUNNING' ? 'border-2 border-neutral-900 border-t-transparent animate-spin motion-reduce:animate-none' :
-                      item.status === 'FAILED' ? 'bg-rose-100 text-rose-800' :
-                        item.status === 'SKIPPED' ? 'bg-neutral-200 text-neutral-500' : 'border border-neutral-300 text-neutral-400'
-                }`}>{item.status === 'COMPLETED' ? '✓' : item.status === 'FAILED' ? '!' : item.status === 'SKIPPED' ? '–' : ''}</span>
-                <span className={item.status === 'RUNNING' ? 'font-semibold text-neutral-900' : 'text-neutral-600'}>
-                  {PROCESSING_STAGE_LABELS[item.code] ?? item.code}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {processingError && (
-        <div
-          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-          role="alert"
-        >
-          <p className="font-semibold">Processing needs your attention</p>
-          <p className="mt-1 leading-6">{processingError}</p>
-        </div>
+      {step === 2 && file && (
+        <ProcessingPanel
+          connectionState={connectionState}
+          error={processingError}
+          errorCode={processingErrorCode}
+          fileName={file.name}
+          job={processingJob}
+          onCancel={cancelRequest}
+          onManualCrop={() => {
+            setManualEditing(true);
+            setWorkflowState('NEEDS_USER_INPUT');
+          }}
+          onRetry={() => void startAutomaticProcessing('AUTO')}
+          onStartOver={clearImage}
+          thumbnailUrl={sourceUrl}
+          workflowState={workflowState}
+        />
       )}
 
+      {step === 1 && (
       <section aria-labelledby="input-heading" className="panel workspace-card">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -688,6 +670,29 @@ export function PassportPhotoPage() {
             </button>
           )}
         </div>
+        <div className="mt-5 grid gap-3 rounded-xl border border-neutral-300 bg-neutral-100 p-4 sm:grid-cols-3">
+          <label className="grid gap-1 text-sm text-neutral-700">
+            Photo size
+            <select className="field" onChange={(event) => {
+              const selected = presets.find((item) => item.id === event.target.value) ?? DEFAULT_PRESET;
+              setPreset(selected);
+              if (sourceWidth && sourceHeight) setCrop(initialCrop(sourceWidth, sourceHeight, selected.aspectRatio));
+            }} value={preset.id} disabled={busy !== null}>
+              {presets.map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.dpi} DPI</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm text-neutral-700">
+            Background color
+            <input aria-label="Background color" className="field h-10 p-1" disabled={busy !== null} onChange={(event) => updateBackgroundColor(event.currentTarget.value)} type="color" value={backgroundColor} />
+          </label>
+          <label className="grid gap-1 text-sm text-neutral-700">
+            Copies on A4
+            <input className="field" disabled={busy !== null} max="25" min="1" onChange={(event) => updateQuantity(event.currentTarget.valueAsNumber)} type="number" value={quantity} />
+          </label>
+        </div>
+        {workflowState === 'VALIDATING' && (
+          <p className="mt-4 text-sm text-neutral-600" role="status">Validating photograph and normalizing its orientation…</p>
+        )}
         {!file ? (
           <>
             {apiMode === 'cloud' && (
@@ -769,40 +774,7 @@ export function PassportPhotoPage() {
                     : 'Your original file is not saved by the app.'}
                 </p>
               </div>
-              <label className="grid gap-1 text-sm text-neutral-700">
-                Photo size
-                <select className="field" onChange={(event) => {
-                  const selected = presets.find((item) => item.id === event.target.value) ?? DEFAULT_PRESET;
-                  setPreset(selected);
-                  setCrop(initialCrop(sourceWidth, sourceHeight, selected.aspectRatio));
-                  setSheetUrl('');
-                  setPdfUrl('');
-                }} value={preset.id} disabled={busy !== null}>
-                  {presets.map((item) => <option key={item.id} value={item.id}>{item.displayName} · {item.dpi} DPI</option>)}
-                </select>
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1 text-sm text-neutral-700">
-                  Background color
-                  <input aria-label="Background color" className="field h-10 p-1" disabled={busy !== null} onChange={(event) => updateBackgroundColor(event.currentTarget.value)} type="color" value={backgroundColor} />
-                </label>
-                <label className="grid gap-1 text-sm text-neutral-700">
-                  Copies on A4
-                  <input className="field" disabled={busy !== null} max="25" min="1" onChange={(event) => updateQuantity(event.currentTarget.valueAsNumber)} type="number" value={quantity} />
-                </label>
-              </div>
               <div className="flex flex-wrap gap-2">
-                <button
-                  className="btn-primary"
-                  disabled={busy !== null}
-                  onClick={() => void startAutomaticProcessing()}
-                  type="button"
-                >
-                  {busy === 'auto' ? 'Processing…' : 'Generate passport photos'}
-                </button>
-                <button className="btn-secondary" disabled={busy !== null} onClick={() => setManualEditing((value) => !value)} type="button">
-                  {manualEditing ? 'Hide crop adjustment' : 'Adjust crop manually'}
-                </button>
                 <button
                   className="btn-secondary"
                   disabled={busy !== null}
@@ -840,12 +812,13 @@ export function PassportPhotoPage() {
           </p>
         )}
       </section>
+      )}
 
-      {file && crop && manualEditing && (
+      {file && crop && manualEditing && step !== 3 && (
         <section aria-labelledby="crop-heading" className="panel workspace-card">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div>
-              <p className="eyebrow">Step 2 · Crop editor</p>
+              <p className="eyebrow">Advanced crop adjustment</p>
               <h2 id="crop-heading" className="mt-1 text-lg font-bold text-neutral-900">
                 Review your framing
               </h2>
@@ -863,7 +836,7 @@ export function PassportPhotoPage() {
                     presets.find((item) => item.id === event.target.value) ?? DEFAULT_PRESET;
                   setPreset(selected);
                   setCrop(initialCrop(sourceWidth, sourceHeight, selected.aspectRatio));
-                  setStep(2);
+                  setWorkflowState('NEEDS_USER_INPUT');
                   setCroppedBlob(null);
                   setBackgroundBlob(null);
                   setBackgroundUrl('');
@@ -890,7 +863,7 @@ export function PassportPhotoPage() {
                 imageUrl={sourceUrl}
                 onCropChange={(next) => {
                   setCrop(next);
-                  setStep(2);
+                  setWorkflowState('NEEDS_USER_INPUT');
                   setCroppedBlob(null);
                   setBackgroundBlob(null);
                   setBackgroundUrl('');
@@ -1033,37 +1006,10 @@ export function PassportPhotoPage() {
               )}
             </aside>
           </div>
-          {cropUrl && croppedBlob && (
-            <div className="mt-6 rounded-xl border border-emerald-400/25 bg-emerald-400/5 p-4 sm:p-5">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <img
-                  alt="Rendered passport photo crop preview"
-                  className="h-[160px] w-[124px] rounded-md border border-neutral-400 bg-white object-contain"
-                  src={cropUrl}
-                />
-                <div className="flex-1">
-                  <p className="font-semibold text-emerald-100">Crop preview ready</p>
-                  <p className="mt-1 text-sm text-neutral-600">
-                    {preset.outputWidthPixels} × {preset.outputHeightPixels} pixels. Review the
-                    face, chin, and framing before continuing.
-                  </p>
-                  <p className="mt-2 text-xs text-neutral-500">Background has not been changed.</p>
-                </div>
-                <button
-                  className="btn-primary"
-                  disabled={busy !== null}
-                  onClick={() => setStep(3)}
-                  type="button"
-                >
-                  Use this crop
-                </button>
-              </div>
-            </div>
-          )}
         </section>
       )}
 
-      {croppedBlob && backgroundUrl && backgroundBlob && (
+      {step === 3 && croppedBlob && backgroundUrl && backgroundBlob && (
         <section aria-labelledby="background-result-heading" className="panel workspace-card">
           <p className="eyebrow">Background review</p>
           <h2 id="background-result-heading" className="mt-1 text-lg font-bold text-neutral-900">
@@ -1114,16 +1060,32 @@ export function PassportPhotoPage() {
         </section>
       )}
 
-      {croppedBlob && cropUrl && (
+      {step === 3 && croppedBlob && cropUrl && (
         <section aria-labelledby="layout-heading" className="panel workspace-card">
           <div>
-            <p className="eyebrow">Step 3 · A4 sheet</p>
+            <p className="eyebrow">Step 3 · Final result</p>
             <h2 id="layout-heading" className="mt-1 text-lg font-bold text-neutral-900">
-              Arrange your photos
+              Your passport photos are ready
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
-              The backend places each photo at its configured size without stretching.
+              The generated A4 preview below is the actual backend output. Review the portrait and print scale before use.
             </p>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-300 bg-neutral-100 p-4">
+            <div>
+              <p className="font-semibold text-neutral-900">Processing complete</p>
+              <p className="mt-1 text-sm text-neutral-600">
+                {quantity} photos · {preset.widthMillimeters} × {preset.heightMillimeters} mm · {preset.dpi} DPI · A4 210 × 297 mm · background {backgroundColor.toUpperCase()}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <a className="btn-secondary" download="oc-work-done-passport-photo.png" href={backgroundUrl || cropUrl}>Download individual photo</a>
+              <button className="btn-secondary" onClick={() => {
+                setManualEditing(true);
+                setWorkflowState('NEEDS_USER_INPUT');
+              }} type="button">Adjust crop</button>
+              <button className="btn-quiet" onClick={clearImage} type="button">Start again</button>
+            </div>
           </div>
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-4">
@@ -1147,7 +1109,7 @@ export function PassportPhotoPage() {
                     >
                       {previewRows.map((row) => (
                         <div
-                          className="flex w-full justify-center"
+                          className="flex w-full justify-start"
                           key={row[0]}
                           style={{ gap: `${Math.max(1, layout.horizontalSpacingMm * 1.2)}px` }}
                         >
@@ -1177,13 +1139,19 @@ export function PassportPhotoPage() {
             <div className="space-y-4">
               <div className="panel-soft space-y-4 p-4">
                 <h3 className="font-semibold text-neutral-900">Sheet settings</h3>
+                <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
+                  Background color
+                  <input aria-label="Final background color" className="h-10 w-14 cursor-pointer rounded border border-neutral-400 bg-neutral-100 p-1" onChange={(event) => updateBackgroundColor(event.currentTarget.value)} type="color" value={backgroundColor} />
+                </label>
+                <button className="btn-secondary w-full" onClick={() => void startAutomaticProcessing('AUTO')} type="button">Reprocess photo and A4 with this color</button>
+                {!backgroundUrl && <p className="text-xs leading-5 text-neutral-600">The selected color will be applied after reprocessing. The individual download currently uses the confirmed crop.</p>}
                 <label className="block text-sm text-neutral-600">
                   Number of photos{' '}
                   <input
                     className="field mt-1"
                     max={Math.min(25, capacity.total)}
                     min={1}
-                    onChange={(event) => setQuantity(event.currentTarget.valueAsNumber)}
+                    onChange={(event) => updateQuantity(event.currentTarget.valueAsNumber)}
                     type="number"
                     value={quantity}
                   />

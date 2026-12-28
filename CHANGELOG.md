@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - Passport Photo workflow and A4 alignment correction
+
+- Simplified the primary Passport Photo journey to Upload Photo, Processing, and Final Result; local valid uploads now start processing automatically, while configured cloud processing waits for per-photo consent.
+- Kept recoverable processing failures in the processing step with backend stage details, bounded connection/status retries, cancellation, retry, and advanced manual crop recovery.
+- Added oriented-source crop bounds to the job result manifest so the confirmed crop can be reopened accurately.
+- Aligned every A4 row and frontend preview to the configured fixed left margin, including incomplete final rows; verified exact coordinates for quantities 1 through 25.
+- Improved network error diagnostics and documented production settings and verification limits. Live Vercel UI remains stale until a hosting rebuild completes.
+
 ## Unreleased - Passport Photo Maker V2 automation
 
 - Changed upload selection to validate and preview only; the user starts generation with one primary action after cloud consent when remote mode is configured.

@@ -34,4 +34,30 @@ class A4RendererTest {
         BufferedImage wrongSize=new BufferedImage(100,100,BufferedImage.TYPE_INT_RGB);
         assertEquals("PHOTO_DIMENSIONS_MISMATCH",assertThrows(LayoutValidationException.class,()->renderer.render(layout,List.of(wrongSize))).code());
     }
+
+    @Test void rendersAnIncompleteSecondRowAtTheSameLeftMarginAsTheFirstRow() {
+        LayoutConfig config = LayoutConfig.defaults();
+        LayoutResult layout = new A4LayoutCalculator().calculate(6, config);
+        List<BufferedImage> photos = new ArrayList<>();
+        for (int index = 0; index < 6; index++) {
+            BufferedImage photo = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
+            var graphics = photo.createGraphics();
+            try {
+                graphics.setColor(Color.RED);
+                graphics.fillRect(0, 0, photo.getWidth(), photo.getHeight());
+            } finally { graphics.dispose(); }
+            photos.add(photo);
+        }
+        RenderedSheet rendered = new A4Renderer().render(layout, photos);
+        PhotoPlacement firstOnSecondRow = layout.placements().get(5);
+        assertEquals(layout.placements().getFirst().xPixels(), firstOnSecondRow.xPixels());
+        assertEquals(Color.RED.getRGB(), rendered.fullResolution().getRGB(
+                firstOnSecondRow.xPixels(), firstOnSecondRow.yPixels()));
+        int formerCenteredX = A4LayoutCalculator.pixels(new java.math.BigDecimal("87.5"), config.dpi());
+        assertEquals(Color.WHITE.getRGB(), rendered.fullResolution().getRGB(
+                formerCenteredX, firstOnSecondRow.yPixels()));
+        photos.forEach(BufferedImage::flush);
+        rendered.fullResolution().flush();
+        rendered.preview().flush();
+    }
 }

@@ -207,7 +207,7 @@ class PassportPhotoApiIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         String jobId = new ObjectMapper().readTree(acceptedJson).get("jobId").asText();
         String statusJson = "";
-        for (int attempt = 0; attempt < 100; attempt++) {
+        for (int attempt = 0; attempt < 500; attempt++) {
             statusJson = mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             if (new ObjectMapper().readTree(statusJson).get("status").asText().equals("COMPLETED")) break;
@@ -239,7 +239,7 @@ class PassportPhotoApiIntegrationTest {
                 .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
         String jobId = new ObjectMapper().readTree(accepted).get("jobId").asText();
         String statusJson = "";
-        for (int attempt = 0; attempt < 100; attempt++) {
+        for (int attempt = 0; attempt < 500; attempt++) {
             statusJson = mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
             if (List.of("COMPLETED", "FAILED").contains(new ObjectMapper().readTree(statusJson).get("status").asText())) break;
@@ -250,6 +250,10 @@ class PassportPhotoApiIntegrationTest {
         assertEquals("SKIPPED", status.get("steps").get(2).get("status").asText());
         assertEquals("COMPLETED", status.get("steps").get(4).get("status").asText());
         assertEquals("COMPLETED", status.get("steps").get(8).get("status").asText());
+        mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId + "/result"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(
+                        "\"cropBounds\":{\"x\":250,\"y\":100,\"width\":700,\"height\":900}")));
         verify(faceDetector, never()).detect(any());
     }
 

@@ -1,5 +1,23 @@
 # Test and Verification Report
 
+## Passport Photo workflow and A4 alignment correction (2026-12-28)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| FIX-01 | A4 placements use a fixed 5 mm left margin for every row, including a partial final row | Java calculator tests assert millimeter and independently rounded pixel positions for every quantity from 1 through 25; renderer test verifies the partial second row starts at the same x coordinate | PASS | Full Maven `clean verify` result: 63 tests, 0 failures, 0 errors, 2 skipped. |
+| FIX-02 | Frontend exposes exactly three workflow steps and prevents duplicate job starts | State mapping, single-flight request guard, and left-aligned preview grouping tests passed | PASS | Frontend test suite: 22 tests passed. |
+| FIX-03 | Frontend checks pass after auto-start, retry, stage UI, and result handling changes | ESLint, test suite, and production build passed; build includes strict TypeScript compilation | PASS | `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build`. |
+| FIX-04 | Manual crop continues through background processing and A4; backend stages are real | Local HTTP manual-mode run with installed YuNet/MODNet completed all ten applicable stages; `DETECT_FACE` was explicitly `SKIPPED`; multipart result was 76,722 bytes | PASS | Generated blank synthetic image only. This checks stage plumbing and output generation, not portrait quality. |
+| FIX-05 | Live production API base and CORS are correctly configured | Render health and tool endpoints returned HTTP 200; Vercel-origin CORS and job-route preflight returned 200. Synthetic no-face job returned 202 and a genuine `NO_FACE_DETECTED` failed status | PASS | API base embedded in the live Vercel bundle is `https://oc-work-done.onrender.com/api`. No successful portrait is claimed. |
+| FIX-06 | Manual crop coordinates are included in the generated multipart result manifest | Initial clean run found the custom multipart serializer omitted the new field; serializer now writes `cropBounds` or JSON `null` | PASS | Covered by `manualCropJobSkipsDetectionAndContinuesThroughBackgroundAndA4`; final clean suite passed with 63 tests, 0 failures, 0 errors, and 2 skipped. |
+| FIX-07 | Production UI serves this three-step correction | The live Vercel bundle still contains the older “Add photo / Review crop / Generate passport photos” UI | FAIL | The code is corrected locally; a production rebuild/deploy is still needed after the Git push. |
+| FIX-08 | Browser verifies the complete real-photo workflow and responsive layout | Not run | BLOCKED | Browser automation host unavailable; no approved non-sensitive portrait fixture was provided. |
+| FIX-09 | Docker compatibility is verified | Not run | BLOCKED | Docker executable/daemon is unavailable. |
+
+**Root-cause findings:** The previous upload handler stopped after validation and preview, requiring an extra manual action. Its failure path also returned to step 1 and hid useful processing context. Frontend A4 preview centered partial rows, while the requested contract is a fixed left margin. The multipart response serializer also needed an explicit `cropBounds` field. The browser’s generic connectivity message did not identify whether a rejected fetch came from CORS, TLS, DNS, or an unavailable service. The live backend health, registry, and preflight checks now pass, so the exact user-browser network failure was not reproduced. Its API URL is already correct; no URL change was warranted.
+
+This correction is documented separately from the historical V2 and deployment test records below. Production UI deployment, a successful portrait, real browser interaction, and container execution remain outstanding.
+
 ## Passport Photo Maker V2 automation (2026-12-28)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

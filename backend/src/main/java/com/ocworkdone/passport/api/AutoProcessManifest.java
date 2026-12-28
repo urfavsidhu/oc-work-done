@@ -4,4 +4,4 @@ import java.util.List;
 
 public record AutoProcessManifest(String status, int photoWidthPixels, int photoHeightPixels,
                                   int sheetWidthPixels, int sheetHeightPixels, int quantity,
-                                  List<String> warnings) { }
+                                  CropBoundsResponse cropBounds, List<String> warnings) { }

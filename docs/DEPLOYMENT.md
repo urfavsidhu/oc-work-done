@@ -2,7 +2,7 @@
 
 ## Status
 
-Repository configuration is prepared, but this feature branch has not been deployed. A read-only production check on 2026-12-28 found `GET https://oc-work-done.onrender.com/api/tools` reporting Passport Photo Maker as `COMING_SOON`. The feature branch now defaults to including hash-verified model weights at Docker build; no live Render or Vercel service was changed by this task.
+The repository configuration is prepared. On 2026-12-28, read-only checks found Render health and tool-list routes returning 200; the tool registry reported `AVAILABLE`. A configured Vercel-origin CORS preflight returned 200, and a synthetic no-face job returned 202 followed by actual `NO_FACE_DETECTED` stage data. The public Vercel bundle still contained the earlier “Review crop” stepper and Generate button, though its embedded API URL was correct (`https://oc-work-done.onrender.com/api`). Deploy the corrected commit before expecting the new frontend workflow in production. No dashboard environment variable or hosted service was changed by this correction.
 
 ## Vercel frontend
 

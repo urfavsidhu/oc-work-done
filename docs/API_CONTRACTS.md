@@ -47,7 +47,7 @@ Consumes multipart `file` (cropped 413 × 531 photo) and optional JSON `{ "backg
 
 ## `POST /api/v1/passport/layout`
 
-Consumes 1–25 repeated `photos` file parts already at configured output dimensions and an optional JSON `request`. Nullable layout fields use defaults: A4 portrait, 300 DPI, 35 × 45 mm, five per row, 3 mm gaps, 10 mm top/bottom margins. Optional fields are paper width/height, photo width/height, DPI, photos per row, horizontal/vertical spacing, top margin, minimum bottom margin, and minimum side margin.
+Consumes 1–25 repeated `photos` file parts already at configured output dimensions and an optional JSON `request`. Nullable layout fields use defaults: A4 portrait, 300 DPI, 35 × 45 mm, five per row, 3 mm gaps, 10 mm top/bottom margins, and a 5 mm fixed left margin. Optional fields are paper width/height, photo width/height, DPI, photos per row, horizontal/vertical spacing, top margin, minimum bottom margin, and minimum side margin. Placement is row-major: `row = index / photosPerRow`, `column = index % photosPerRow`, `x = minimumSideMarginMm + column × (photoWidthMm + horizontalSpacingMm)`, `y = topMarginMm + row × (photoHeightMm + verticalSpacingMm)`. Partial rows are left-aligned with the same X coordinate as full rows.
 
 Success is full-resolution `200 image/png` with `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. The renderer does not resize tiles. Invalid/overflowing layouts return 422.
 
@@ -62,7 +62,7 @@ Consumes multipart `file` and optional JSON `request` with:
 
 The current one-click sequence uses the default 35 × 45 mm preset and existing detection/crop, background, A4, and PDF engines. A crop failure returns `422 application/json` with the existing crop failure shape. Missing/invalid models return 503; the pipeline does not fabricate or skip required stages.
 
-Successful response is `200 multipart/form-data` with `manifest` JSON, `crop` JPEG, `photo` composited PNG, full-resolution `sheet` PNG, and one-page A4 `pdf` bytes. Image parts are binary, not Base64. Response is no-store.
+Successful response is `200 multipart/form-data` with `manifest` JSON, `crop` JPEG, `photo` composited PNG, full-resolution `sheet` PNG, and one-page A4 `pdf` bytes. The manifest includes `cropBounds` in EXIF-normalized source pixels (top-left origin, right/bottom exclusive), allowing the UI to reopen the actual crop without coordinate drift. Image parts are binary, not Base64. Response is no-store.
 
 ```powershell
 $request = '{"quantity":25,"backgroundColor":"#2563EB"}'
@@ -88,6 +88,8 @@ Returns `409 PROCESSING_JOB_NOT_COMPLETE` until successful completion. Success i
 ### `DELETE /api/v1/passport/auto-process/jobs/{jobId}`
 
 Requests cancellation and returns `204`. The worker stops at the next processing boundary; a native ONNX call may not be interruptible in the middle.
+
+The frontend first checks `GET /api/health` before sending an image. It retries startup/network and 502/503/504 failures at most twice after the first check, bounds each health check to 25 seconds, and bounds job creation to 30 seconds. It displays an indeterminate connection indicator while waiting and preserves the selected image if connection fails. This readiness probe does not check model health; `/api/tools` is the model-presence signal.
 
 Job IDs are 256-bit random bearer tokens. Keep them private. Upload bytes and results live only in bounded process memory; total retained result artifacts are capped at 40 MiB and completed/failed jobs expire after five minutes. No database or application-managed photo file is used. The job endpoints are process-local and require polling/result requests to reach the same backend instance.
 

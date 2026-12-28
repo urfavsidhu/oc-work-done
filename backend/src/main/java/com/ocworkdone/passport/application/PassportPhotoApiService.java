@@ -185,6 +185,7 @@ public class PassportPhotoApiService {
         byte[] pdf;
         int sheetWidth;
         int sheetHeight;
+        CropRectangle finalCrop;
         int quantity = options.effectiveQuantity();
         try {
             FaceDetectionResult detections = null;
@@ -209,6 +210,7 @@ public class PassportPhotoApiService {
                 return new AutoProcessOutcome(null, null, null, null, null, failure);
             }
             observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.COMPLETED, null);
+            finalCrop = calculated.crop();
 
             observer.update(ProcessingStage.CROP_PHOTO, ProcessingStepState.RUNNING, null);
             BufferedImage cropImage = cropService.render(loaded.image(), calculated.crop(), preset);
@@ -267,6 +269,7 @@ public class PassportPhotoApiService {
         } finally { loaded.image().flush(); }
         return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", preset.outputWidthPixels(),
                 preset.outputHeightPixels(), sheetWidth, sheetHeight, quantity,
+                new com.ocworkdone.passport.api.CropBoundsResponse(finalCrop.x(), finalCrop.y(), finalCrop.width(), finalCrop.height()),
                 List.of("Review the generated portrait and background before use.")), cropJpeg, composed, sheetPng, pdf, null);
     }
 

@@ -32,6 +32,10 @@ export function grantCloudPhotoConsent(): void {
   cloudPhotoConsent = true;
 }
 
+export function revokeCloudPhotoConsent(): void {
+  cloudPhotoConsent = false;
+}
+
 export function hasCloudPhotoConsent(): boolean {
   return cloudPhotoConsent;
 }
@@ -77,6 +81,24 @@ export class ApiClientError extends Error {
   }
 }
 
+export type BackendConnectionState = 'CONNECTING' | 'CONNECTED' | 'FAILED';
+
+function createBoundedSignal(parent: AbortSignal | undefined, timeoutMs: number) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const forwardAbort = () => controller.abort();
+  parent?.addEventListener('abort', forwardAbort, { once: true });
+  if (parent?.aborted) forwardAbort();
+  return {
+    signal: controller.signal,
+    timedOut: () => controller.signal.aborted && !parent?.aborted,
+    dispose: () => {
+      window.clearTimeout(timeout);
+      parent?.removeEventListener('abort', forwardAbort);
+    },
+  };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const url = apiUrl(path);
   let response: Response;
@@ -88,7 +110,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
+    throw new ApiClientError(
+      'The browser could not reach the configured backend. Check browser network details for CORS, TLS, DNS, or service errors.',
+      undefined,
+      'NETWORK_ERROR',
+    );
   }
 
   if (!response.ok) {
@@ -113,7 +139,11 @@ async function imageRequest(path: string, form: FormData, signal?: AbortSignal):
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
+    throw new ApiClientError(
+      'The browser could not reach the configured backend. Check browser network details for CORS, TLS, DNS, or service errors.',
+      undefined,
+      'NETWORK_ERROR',
+    );
   }
 
   if (!response.ok) {
@@ -163,7 +193,11 @@ export function detectFaces(file: File, signal?: AbortSignal): Promise<FaceDetec
     }).catch((error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;
       if (error instanceof ApiClientError) throw error;
-      throw new ApiClientError('The configured backend could not be reached. Check the API address and service status.');
+      throw new ApiClientError(
+        'The browser could not reach the configured backend. Check browser network details for CORS, TLS, DNS, or service errors.',
+        undefined,
+        'NETWORK_ERROR',
+      );
     });
 }
 
@@ -202,21 +236,57 @@ export async function autoProcessPhoto(
   options: { quantity: number; backgroundColor: string; layout: LayoutRequest; presetId?: string; selectedFaceIndex?: number; mode?: 'AUTO' | 'MANUAL'; manualCrop?: { x: number; y: number; width: number; height: number } },
   signal?: AbortSignal,
   onProgress?: (status: AutoProcessJobStatus) => void,
+  onConnection?: (state: BackendConnectionState) => void,
 ): Promise<AutoProcessResult> {
   assertPhotoConsent();
+  await waitForBackend(signal, onConnection);
   const form = new FormData();
   form.append('file', file);
   addJsonPart(form, options);
-  const accepted = await request<{ jobId: string }>('/v1/passport/auto-process/jobs', {
-    method: 'POST', body: form, signal,
-    headers: { Accept: 'application/json' }, cache: 'no-store',
-  });
+  const startRequest = createBoundedSignal(signal, 30_000);
+  let accepted: { jobId: string };
   try {
+    accepted = await request<{ jobId: string }>('/v1/passport/auto-process/jobs', {
+      method: 'POST', body: form, signal: startRequest.signal,
+      headers: { Accept: 'application/json' }, cache: 'no-store',
+    });
+  } catch (error) {
+    if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
+    if (startRequest.timedOut()) {
+      onConnection?.('FAILED');
+      throw new ApiClientError('The backend did not accept the job within 30 seconds. Your selected photo is still available; retry when the server is ready.', undefined, 'BACKEND_TIMEOUT');
+    }
+    if (error instanceof ApiClientError && (error.code === 'NETWORK_ERROR' || (error.status ?? 0) >= 502)) onConnection?.('FAILED');
+    throw error;
+  } finally {
+    startRequest.dispose();
+  }
+  try {
+    let transientStatusFailures = 0;
     while (true) {
       if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
-      const status = await request<AutoProcessJobStatus>(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}`, {
-        method: 'GET', signal, headers: { Accept: 'application/json' }, cache: 'no-store',
-      });
+      let status: AutoProcessJobStatus;
+      const statusRequest = createBoundedSignal(signal, 12_000);
+      try {
+        status = await request<AutoProcessJobStatus>(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}`, {
+          method: 'GET', signal: statusRequest.signal, headers: { Accept: 'application/json' }, cache: 'no-store',
+        });
+        transientStatusFailures = 0;
+      } catch (error) {
+        if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
+        const timedOut = statusRequest.timedOut();
+        const retryable = timedOut || !(error instanceof ApiClientError) || error.code === 'NETWORK_ERROR' ||
+          [502, 503, 504].includes(error.status ?? 0);
+        if (!retryable || transientStatusFailures >= 2) {
+          if (timedOut) throw new ApiClientError('The backend status request timed out. The job may still be running; retry or start again from this selected photo.', undefined, 'BACKEND_TIMEOUT');
+          throw error;
+        }
+        transientStatusFailures += 1;
+        await waitForNextStatus(signal, transientStatusFailures * 1_000);
+        continue;
+      } finally {
+        statusRequest.dispose();
+      }
       onProgress?.(status);
       if (status.status === 'COMPLETED') break;
       if (status.status === 'FAILED') {
@@ -224,13 +294,17 @@ export async function autoProcessPhoto(
           status.errorCode ?? status.failure?.code, status.failure ?? undefined);
       }
       if (status.status === 'CANCELLED') throw new DOMException('Processing cancelled.', 'AbortError');
-      await waitForNextStatus(signal);
+      await waitForNextStatus(signal, 500);
     }
     const response = await fetch(apiUrl(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}/result`), {
       method: 'GET', signal, headers: { Accept: 'multipart/form-data' }, cache: 'no-store',
     }).catch((error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') throw error;
-      throw new ApiClientError('The local backend could not be reached while retrieving the result.');
+      throw new ApiClientError(
+        'The browser could not reach the configured backend while retrieving the result. Check browser network details for CORS, TLS, DNS, or service errors.',
+        undefined,
+        'NETWORK_ERROR',
+      );
     });
     if (!response.ok) {
       const error = await response.json().catch(() => null) as ApiErrorResponse | null;
@@ -255,7 +329,42 @@ export async function autoProcessPhoto(
   }
 }
 
-function waitForNextStatus(signal?: AbortSignal): Promise<void> {
+async function waitForBackend(
+  signal?: AbortSignal,
+  onConnection?: (state: BackendConnectionState) => void,
+): Promise<void> {
+  const delays = [0, 1_500, 3_000];
+  let lastError: unknown;
+  for (const delay of delays) {
+    if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
+    if (delay > 0) await waitForNextStatus(signal, delay);
+    onConnection?.('CONNECTING');
+    const attempt = createBoundedSignal(signal, 25_000);
+    try {
+      await getHealth(attempt.signal);
+      onConnection?.('CONNECTED');
+      return;
+    } catch (error) {
+      if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
+      lastError = attempt.timedOut()
+        ? new ApiClientError('The processing server did not become ready within 25 seconds.', undefined, 'BACKEND_STARTING')
+        : error;
+      const retryable = attempt.timedOut() || !(error instanceof ApiClientError) ||
+        error.code === 'NETWORK_ERROR' || [502, 503, 504].includes(error.status ?? 0);
+      if (!retryable) break;
+    } finally {
+      attempt.dispose();
+    }
+  }
+  onConnection?.('FAILED');
+  if (lastError instanceof ApiClientError && lastError.status !== undefined) throw lastError;
+  if (lastError instanceof ApiClientError && lastError.code === 'BACKEND_STARTING') {
+    throw new ApiClientError('The processing server is still starting or did not respond after bounded retries. Your selected photo is still available; retry in a moment.', undefined, 'BACKEND_STARTING');
+  }
+  throw new ApiClientError('The browser could not connect to the processing server after bounded retries. Your selected photo is still available; check CORS, TLS, DNS, or service status and retry.', undefined, 'NETWORK_ERROR');
+}
+
+function waitForNextStatus(signal?: AbortSignal, delayMs = 500): Promise<void> {
   return new Promise((resolve, reject) => {
     const finish = () => {
       signal?.removeEventListener('abort', onAbort);
@@ -266,7 +375,7 @@ function waitForNextStatus(signal?: AbortSignal): Promise<void> {
       signal?.removeEventListener('abort', onAbort);
       reject(new DOMException('Processing cancelled.', 'AbortError'));
     };
-    const timer = window.setTimeout(finish, 350);
+    const timer = window.setTimeout(finish, delayMs);
     signal?.addEventListener('abort', onAbort, { once: true });
     if (signal?.aborted) onAbort();
   });

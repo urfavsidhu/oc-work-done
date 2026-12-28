@@ -41,10 +41,8 @@ public final class A4LayoutCalculator {
         for (int index = 0; index < photoCount; index++) {
             int row = index / config.photosPerRow();
             int column = index % config.photosPerRow();
-            int rowPhotoCount = Math.min(config.photosPerRow(), photoCount - row * config.photosPerRow());
-            BigDecimal actualRowWidth = rowWidth(rowPhotoCount, photoWidth, config.horizontalSpacingMm());
-            BigDecimal x = config.paperSize().widthMillimeters().subtract(actualRowWidth).divide(BigDecimal.valueOf(2));
-            x = x.add(photoWidth.add(config.horizontalSpacingMm()).multiply(BigDecimal.valueOf(column)));
+            BigDecimal x = config.minimumSideMarginMm()
+                    .add(photoWidth.add(config.horizontalSpacingMm()).multiply(BigDecimal.valueOf(column)));
             BigDecimal y = config.topMarginMm().add(photoHeight.add(config.verticalSpacingMm()).multiply(BigDecimal.valueOf(row)));
             placements.add(new PhotoPlacement(index, row, column, x, y, photoWidth, photoHeight,
                     pixels(x, config.dpi()), pixels(y, config.dpi()), pixels(photoWidth, config.dpi()), pixels(photoHeight, config.dpi())));

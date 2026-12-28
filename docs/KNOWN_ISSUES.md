@@ -3,7 +3,7 @@
 ## Deployment
 
 - Docker is not installed in the current Windows environment. The model-including multi-stage image and cloud profile have not been built or started in a container.
-- A read-only request to the known production backend on 2026-12-28 returned Passport Photo Maker as `COMING_SOON`. This feature branch has not been deployed; no hosted environment was changed.
+- On 2026-12-28 the public Render backend returned 200 for health and tool-list requests, and the registry reported `AVAILABLE`. The public Vercel bundle still contained the previous “Review crop” stepper and required Generate button; deploy the corrected main branch before expecting the new UI in production.
 - Free Render is 0.1 CPU / 512 MB RAM and spins down. Linux ONNX peak-native memory, cold start, and full image pipeline were not measured there. Do not advertise that plan as reliably supporting inference.
 - Public API has exact Host/Origin checks and one in-flight image request per instance, but no authentication, user-level rate limit, or per-session request capability. Direct clients can call it.
 
@@ -18,11 +18,12 @@
 ## One-click jobs
 
 - Jobs are process-local and retain completed assets for five minutes. Polling and result requests must reach the same backend process; multiple instances need sticky routing or shared job state.
-- The manual crop remains an advanced recovery path. Resuming from manual crop through the complete background/A4/PDF flow is not verified as one end-to-end path.
+- The manual crop remains an advanced recovery path. A successful real portrait job, then manual crop through actual MODNet/A4/PDF on production, has not been verified with an approved portrait fixture.
+- The production synthetic no-face job verifies multipart job creation, genuine YuNet execution, and backend stage polling, but it cannot verify positive face detection, successful framing, MODNet portrait output, or final artifact retrieval.
 
 ## Frontend and print
 
-- Frontend tests are Node-level rather than browser E2E. Cloud consent UI, real CORS behavior, browser refresh paths, responsive layouts, and remote upload workflow need browser verification.
+- Frontend tests are Node-level rather than browser E2E. The updated automatic upload, per-photo cloud consent, cold-start retry UI, responsive layouts, download and print lifecycle still need browser verification.
 - `afterprint` listener code is type-safe and the production build passes, but print/cancel lifecycle has not been verified in Chrome/Edge or an operating system dialog.
 - Printed output depends on the user choosing A4 and actual size / 100%; no physical printer validation was performed.
 

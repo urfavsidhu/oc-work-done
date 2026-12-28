@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  a4PreviewRows,
   areImageDimensionsSupported,
   getSheetCapacity,
   hasValidLayoutSettings,
   initialCrop,
   isSupportedImage,
+  ProcessingRequestGate,
   sourceDeltaFromPointer,
+  workflowStep,
 } from './workflow.ts';
 import type { LayoutRequest } from '../../api/types.ts';
 
@@ -55,6 +58,34 @@ describe('passport photo workflow geometry and validation', () => {
       configuredColumns: 5,
       total: 25,
     });
+  });
+
+  it('left-aligns incomplete A4 preview rows in row-major order', () => {
+    assert.deepEqual(a4PreviewRows(3, 5), [[0, 1, 2]]);
+    assert.deepEqual(a4PreviewRows(5, 5), [[0, 1, 2, 3, 4]]);
+    assert.deepEqual(a4PreviewRows(6, 5), [[0, 1, 2, 3, 4], [5]]);
+    assert.deepEqual(a4PreviewRows(8, 5), [[0, 1, 2, 3, 4], [5, 6, 7]]);
+    assert.deepEqual(a4PreviewRows(13, 5), [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [10, 11, 12]]);
+    assert.deepEqual(a4PreviewRows(25, 5).at(-1), [20, 21, 22, 23, 24]);
+    assert.deepEqual(a4PreviewRows(0, 5), []);
+  });
+
+  it('derives exactly three workflow steps from the explicit state', () => {
+    assert.equal(workflowStep('IDLE'), 1);
+    assert.equal(workflowStep('VALIDATING'), 1);
+    for (const state of ['CONNECTING', 'PROCESSING', 'NEEDS_USER_INPUT', 'FAILED', 'CANCELLED'] as const) {
+      assert.equal(workflowStep(state), 2);
+    }
+    assert.equal(workflowStep('COMPLETED'), 3);
+  });
+
+  it('uses a single-flight request gate to prevent duplicate automatic jobs', () => {
+    const gate = new ProcessingRequestGate();
+    assert.equal(gate.acquire(), true);
+    assert.equal(gate.acquire(), false);
+    gate.release();
+    assert.equal(gate.acquire(), true);
+    gate.release();
   });
 
   it('recomputes capacity when photo count per row or spacing changes', () => {

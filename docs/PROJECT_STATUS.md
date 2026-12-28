@@ -1,8 +1,8 @@
 # Project Status
 
-**Current task:** Passport Photo Maker V2 automation, branch `feature/passport-photo-automation-v2`, based on `main` commit `f1fc73b`.
+**Current task:** Passport Photo workflow and A4 alignment correction, branch `fix/passport-workflow-a4-left-align`, based on `main` commit `0978b11`.
 
-**Release state:** Existing production is still separate from this feature branch. A read-only check on 2026-12-28 found production `GET /api/tools` reporting Passport Photo Maker as `COMING_SOON`. No hosted service was changed.
+**Release state:** The current Vercel bundle still serves the older `Add photo → Review crop → A4 preview` UI. The Render API currently responds successfully and reports the passport processor `AVAILABLE`. This correction has not yet been deployed.
 
 ## Current implementation
 
@@ -10,29 +10,34 @@
 - Local mode remains default, loopback-only. A dedicated `cloud` profile binds to `0.0.0.0`, uses Render's `PORT`, requires exact origin and host allowlists, and bounds image requests/concurrency.
 - The frontend has a consent gate before any photo is sent to a configured remote HTTPS backend. Local mode needs no cloud consent.
 - `backend/Dockerfile` is a multi-stage Java 25 build and non-root runtime. It now includes the pinned models by default through a checksum-verified build stage. Model files are never committed.
-- Vercel SPA routing config is present. Production builds have no localhost API fallback; `VITE_API_BASE_URL` must be configured explicitly.
+- Vercel SPA routing config is present. The live bundle embeds `https://oc-work-done.onrender.com/api`, which is the correct API base URL; do not change this Vercel value based on the generic browser error alone.
 - YuNet and MODNet Java ONNX Runtime adapters exist. A new bounded, in-memory job API reports real stage updates and returns individual photo, sheet, and PDF artifacts. The prior synchronous endpoint remains for compatibility.
+- The correction introduces an automatic three-stage upload, processing, and final-result workflow with a per-photo cloud consent gate, backend readiness probe, bounded retries/timeouts, and a ref-backed single-flight request guard.
+- A4 row placements now use the configured fixed left margin and row-major coordinates. Partial rows are left aligned in the Java output, PDF source, and frontend preview.
 - API health remains a lightweight check and does not assert processing capability.
 
 ## Verification performed
 
 - Node `v24.16.0`; `npm ci` passed.
-- Frontend typecheck, ESLint, 19/19 Node tests, and Vite production build passed.
-- Java 25 `mvn clean verify` passed: 61 tests, 0 failures, 0 errors, 2 skipped (the environment-gated real-model tests).
+- Frontend ESLint, strict TypeScript build, and all 22 Node tests pass for this correction.
+- Java 25 `mvnw clean verify` passes: 63 tests, 0 failures, 0 errors, 2 skipped. Exact A4 row coordinates are checked for every quantity from 1 through 25.
 - Focused real local ONNX tests passed 4/4 with ignored YuNet/MODNet files: blank-image YuNet and synthetic-image MODNet inference. Latest MODNet timings were 554 ms first inference and 217 ms repeated, with 20 MiB JVM-used memory; these are Windows synthetic results, not Linux or real portrait quality.
 - New job-service/API tests passed for ordered stage reports, crop failure recovery data, one-job concurrency, cancellation, multipart result retrieval, and manual-crop continuation with detection legitimately skipped.
 - Packaged JAR smoke with absolute local model paths reported the tool `AVAILABLE`; a generated blank image produced real YuNet `NO_FACE_DETECTED` and the expected failed/skipped stages.
-- Production `GET /api/tools` was checked read-only and reported `COMING_SOON`, confirming the current hosted image lacks one or both configured models.
-- Docker is unavailable; image build, container startup, Linux model memory, and container-level end-to-end tests remain blocked.
-- No approved portrait fixtures or browser E2E were available. Rendering, matting, crop quality, and print lifecycle remain unverified on real photos/browsers.
+- Production `GET /api/health` and `GET /api/tools` returned 200; `/api/tools` returned `AVAILABLE`. Vercel-origin CORS and job-route preflight returned 200.
+- Production synthetic no-face multipart job returned 202; polling returned genuine `NO_FACE_DETECTED`, completed detection, and skipped downstream stages. This verifies route/model access and a failure path, not successful portrait processing.
+- Local manual-mode HTTP flow with installed YuNet/MODNet completed the ten applicable stages and returned all four artifacts; detection was explicitly skipped. This was a blank synthetic image, not a portrait quality test.
+- The earlier “backend could not be reached” message is not reproducible with production health/tool/preflight requests. The frontend maps rejected browser `fetch` calls to a generic message, so a user-specific browser CORS/TLS/DNS failure cannot be distinguished without that browser's network console.
+- Docker, real-person image processing, successful positive face framing, MODNet quality on a portrait, and browser print-dialog behavior remain unverified.
+- Browser E2E and responsive viewport verification could not run because the browser automation host was unavailable.
 
 ## Remaining blockers
 
-- Build and run the Docker image with its model-provisioning build stage, then verify container cloud profile and full synthetic job flow.
-- Confirm Render rebuild receives `INCLUDE_LOCAL_MODELS=true`; verify the deployed `GET /api/tools` becomes `AVAILABLE`.
-- Test actual production consent, job polling/result download, browser responsiveness, and print/cancel behavior.
+- Deploy the correction to Vercel/Render and verify the live bundle shows the three-stage workflow. The current Vercel bundle is stale even though its API base URL is correct.
+- Verify a successful portrait job and result download with an approved, non-sensitive image, then test responsive layouts and print/cancel behavior in a real browser.
+- Build and run the Docker image; measure Linux ONNX memory and cold-start behavior.
 - Linux ONNX peak memory and latency remain unmeasured. Render Free is documented as 0.1 CPU / 512 MB; do not claim reliable inference until a real deployment measurement succeeds.
 - No approved portrait fixture is available; real portrait face detection/framing and hair/shoulder segmentation quality remain unverified.
 - Public cloud endpoints have no authentication or user-level rate limiter. The in-memory one-request semaphore is only a capacity guard.
 
-See [Deployment](DEPLOYMENT.md), [Test Report](TEST_REPORT.md), and [Known Issues](KNOWN_ISSUES.md). No main merge or external deployment was performed.
+See [Deployment](DEPLOYMENT.md), [Test Report](TEST_REPORT.md), and [Known Issues](KNOWN_ISSUES.md). No production deployment or dashboard setting was changed by this correction.

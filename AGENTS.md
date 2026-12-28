@@ -104,7 +104,7 @@ Offline operation must remain possible in local mode after dependencies, runtime
 
 ## 7. Initial Passport Photo Maker Requirements
 
-One-click photo processing must report backend-owned stage states; frontend progress must not simulate successful stages. Job state may remain only in bounded process memory with random bearer identifiers and an explicit short expiry. Avoid database or permanent photo storage.
+One-click photo processing starts after successful local validation (and, in cloud mode, explicit per-photo consent), reports backend-owned stage states, and must not simulate successful stages. Job state may remain only in bounded process memory with random bearer identifiers and an explicit short expiry. Avoid database or permanent photo storage.
 
 The first module must eventually support:
 
@@ -214,7 +214,7 @@ The initial repository setup is complete. For each subsequent approved phase, re
 The following details supplement the requirements above where they do not conflict with the current project brief:
 
 - The default sheet is A4 portrait (210 × 297 mm). Treat 300 DPI, 3 mm horizontal and vertical spacing, and 10 mm top and minimum bottom margins as proposed defaults; document any adopted values.
-- Center every row horizontally. The requested default arrangement is five photos per row for the 35 × 45 mm preset, with placement near the top of the sheet.
+- Left-align every row from the configured fixed left margin. The requested default arrangement is five photos per row for the 35 × 45 mm preset, with placement near the top of the sheet.
 - Produce exact configured output pixel dimensions. Document the rounding policy used to convert millimeters to integer pixels.
 - Warn about uncertain or invalid crop results. Never silently accept an invalid crop, and never stretch a full-body portrait to fill the passport frame.
 - Validate uploaded image type, file size, dimensions, and decoded pixel count. Use narrowly scoped CORS and suitable protections for local API requests. Do not log sensitive image metadata or payloads.

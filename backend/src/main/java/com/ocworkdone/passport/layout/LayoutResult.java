@@ -8,5 +8,9 @@ public record LayoutResult(LayoutConfig config, int photoCount, int maximumColum
                            BigDecimal rowWidthMillimeters, BigDecimal usedHeightMillimeters,
                            BigDecimal remainingBottomMillimeters, List<PhotoPlacement> placements) {
     public LayoutResult { placements = List.copyOf(placements); }
-    public BigDecimal remainingWidthMillimeters() { return config.paperSize().widthMillimeters().subtract(rowWidthMillimeters()); }
+    public BigDecimal remainingWidthMillimeters() {
+        return config.paperSize().widthMillimeters()
+                .subtract(config.minimumSideMarginMm())
+                .subtract(rowWidthMillimeters());
+    }
 }

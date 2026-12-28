@@ -71,6 +71,7 @@ export interface AutoProcessManifest {
   sheetWidthPixels: number;
   sheetHeightPixels: number;
   quantity: number;
+  cropBounds: ManualCrop;
   warnings: string[];
 }
 

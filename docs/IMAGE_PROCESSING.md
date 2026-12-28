@@ -30,10 +30,10 @@ Manual coordinates are integer source pixels in the EXIF-normalized image, origi
 - Column capacity is `floor((paperWidth - 2 × minimumSideMargin + horizontalGap) / (photoWidth + horizontalGap))`.
 - Row capacity is `floor((paperHeight - topMargin - minimumBottomMargin + verticalGap) / (photoHeight + verticalGap))`.
 - Maximum photo capacity is configured photos per row multiplied by row capacity. For defaults this is 5 × 5 = 25.
-- Each actual row is independently centered: `(paperWidth - actualRowWidth) / 2`. This centers a partial last row using its own photo count.
+- Every row uses one fixed left coordinate: `x = configuredLeftMargin + column × (photoWidth + horizontalGap)`. The incomplete final row starts at exactly the same coordinate as row one and leaves unused space on the right.
 - Rows start at the top margin; y increments by photo height plus vertical gap. There is no added gap after the last row. Default five full rows use 237 mm; the remaining bottom space is 50 mm, above the 10 mm minimum.
 
-The default full row is 187 mm wide (5 × 35 + 4 × 3), leaving 23 mm total or 11.5 mm on each side. Configurations that do not fit and photo counts over capacity are rejected; photos are never shrunk to fit.
+The default full row is 187 mm wide (5 × 35 + 4 × 3), beginning at the fixed 5 mm left margin and leaving 18 mm at the right edge. Capacity still reserves at least 5 mm on both sides, so five photos fit. Configurations that do not fit and photo counts over capacity are rejected; photos are never shrunk to fit. The same computed placements are used by Java2D rendering and PDF generation.
 
 Sheet canvas and every absolute x/y position are converted independently with decimal `HALF_UP`: `roundHalfUp(mm × DPI / 25.4)`. Width/height use the same conversion. Rounding absolute positions avoids accumulating a rounded gap step; pixel gaps can differ by one pixel while millimeter geometry remains exact. Rounded placements are checked for clipping and overlap.
 

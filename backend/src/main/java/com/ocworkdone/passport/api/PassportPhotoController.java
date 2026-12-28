@@ -106,7 +106,13 @@ public class PassportPhotoController {
         return "{\"status\":\"" + m.status() + "\",\"photoWidthPixels\":" + m.photoWidthPixels()
                 + ",\"photoHeightPixels\":" + m.photoHeightPixels() + ",\"sheetWidthPixels\":" + m.sheetWidthPixels()
                 + ",\"sheetHeightPixels\":" + m.sheetHeightPixels() + ",\"quantity\":" + m.quantity()
+                + ",\"cropBounds\":" + cropBoundsJson(m.cropBounds())
                 + ",\"warnings\":[\"Review the generated portrait and background before use.\"]}";
+    }
+    private static String cropBoundsJson(CropBoundsResponse bounds) {
+        if (bounds == null) return "null";
+        return "{\"x\":" + bounds.x() + ",\"y\":" + bounds.y() + ",\"width\":" + bounds.width()
+                + ",\"height\":" + bounds.height() + "}";
     }
     private static void writeField(ByteArrayOutputStream out, String boundary, String name, String value) throws IOException {
         out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n")
