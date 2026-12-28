@@ -1,5 +1,23 @@
 # Test and Verification Report
 
+## Passport Photo Maker V2 automation (2026-12-28)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| AUTO-01 | Full Java regression suite passes with asynchronous jobs | Maven `clean verify`: 61 tests, 0 failures, 0 errors, 2 skipped | PASS | Java 25.0.5.1. Two environment-gated model tests are skipped when explicit model paths are absent. |
+| AUTO-02 | Job service reports ordered, backend-originated stage transitions | 3 unit tests pass for completed stages, no-face failure/skipped stages, one-job bound and cancellation | PASS | Frontend progress does not synthesize successful completion. |
+| AUTO-03 | HTTP job route returns progress and separate binary outputs | MockMvc passed: 202 start, polling to completion, ten stage entries, multipart result with PDF | PASS | Uses deterministic mock face/background adapters; not an inference-quality test. |
+| AUTO-04 | Cloud cancellation preflight is permitted for configured exact origin | Cloud CORS DELETE preflight test passed; security rejection tests remain green | PASS | CORS is not authentication; job ID is a random bearer token. |
+| AUTO-05 | Actual ONNX runtimes open and run installed models | Focused model tests: 4 passed, 0 failed, 0 skipped | PASS | YuNet repeated blank-image no-face inference. MODNet synthetic silhouette inference at exact 413 x 531; latest run: first 554 ms, repeated 217 ms, JVM-used 20 MiB on Windows. Not real-photo quality or native peak memory. |
+| AUTO-06 | Frontend typecheck, lint, unit tests and production build pass | Typecheck pass; ESLint pass; 19 tests pass; Vite build pass | PASS | No browser E2E package is configured. Full upload/print interactions not browser-tested. |
+| AUTO-07 | Production model readiness is known | Read-only `GET https://oc-work-done.onrender.com/api/tools` returned Passport Photo Maker `COMING_SOON` | PASS | Confirms the deployed backend lacks at least one configured model file. This branch was not deployed. |
+| AUTO-07A | Packaged backend uses installed model and reports real no-face failure/stages | Local JAR reported `AVAILABLE`; synthetic blank PNG returned `NO_FACE_DETECTED`, detection `COMPLETED`, framing `FAILED`, later stages `SKIPPED` | PASS | Absolute ignored local YuNet/MODNet paths; no person photo was used. This verifies a failure path, not successful portrait framing. |
+| AUTO-08 | Docker image with model provisioning builds and runs under cloud limits | Docker unavailable in the environment | BLOCKED | No container build, Linux ONNX memory, Render cold-start, or hosted inference measurements. |
+| AUTO-09 | Automatic crop and segmentation are reviewed with approved portraits | No approved portrait fixture supplied | NOT RUN | Real-face detection, full-body/edge framing, hair/shoulder quality, and authority compliance are not claimed. |
+| AUTO-10 | Print/cancel lifecycle works in a real browser | Browser E2E not run for this feature | NOT RUN | Build verifies afterprint typing; Chrome/Edge dialog and physical output remain unverified. |
+
+The production root cause is confirmed at the registry level: the backend reports `COMING_SOON`. The Dockerfile now defaults to checksum-verified model provisioning. A Render rebuild and live job workflow test are still required; no production service was changed.
+
 ## Vercel and Render deployment repair (2026-12-27)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

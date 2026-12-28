@@ -7,7 +7,7 @@ COPY src/ src/
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw --batch-mode --no-transfer-progress clean verify
 
 FROM eclipse-temurin:25-jdk-jammy AS model-provision
-ARG INCLUDE_LOCAL_MODELS=false
+ARG INCLUDE_LOCAL_MODELS=true
 WORKDIR /provision
 COPY scripts/provision-models.sh ./provision-models.sh
 COPY model-notices/ /model-notices/

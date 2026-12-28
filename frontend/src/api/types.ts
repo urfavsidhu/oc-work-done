@@ -82,6 +82,21 @@ export interface AutoProcessResult {
   pdf: Blob;
 }
 
+export interface ProcessingStepStatus {
+  code: string;
+  status: 'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'SKIPPED';
+  errorCode: string | null;
+}
+
+export interface AutoProcessJobStatus {
+  jobId: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  steps: ProcessingStepStatus[];
+  errorCode: string | null;
+  message: string | null;
+  failure: CropFailureResponse | null;
+}
+
 export interface ManualCrop {
   x: number;
   y: number;

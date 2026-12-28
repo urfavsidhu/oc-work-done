@@ -50,4 +50,14 @@ class CloudApiSecurityIntegrationTest {
                         .header("Origin", "https://ocworkdone.vercel.app"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code", is("HOST_NOT_ALLOWED")));
     }
+
+    @Test void cloudAllowsJobCancellationPreflightForConfiguredOrigin() throws Exception {
+        mockMvc.perform(options("/api/v1/passport/auto-process/jobs/test-job")
+                        .header("Host", "ocwd-test.onrender.com")
+                        .header("Origin", "https://ocworkdone.vercel.app")
+                        .header("Access-Control-Request-Method", "DELETE"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://ocworkdone.vercel.app"))
+                .andExpect(header().string("Access-Control-Allow-Methods", org.hamcrest.Matchers.containsString("DELETE")));
+    }
 }

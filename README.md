@@ -48,7 +48,7 @@ Read the [Windows installation guide](docs/INSTALLATION.md), [user guide](docs/U
 - `GET http://127.0.0.1:18080/api/health` — local backend health.
 - `GET http://127.0.0.1:18080/api/tools` — authoritative tool metadata; Passport Photo Maker availability reflects installed processing models.
 
-The backend binds to `127.0.0.1`. Development uses port `18080` to avoid the common Oracle listener collision on `8080`, and CORS allows only `http://localhost:5173` by default. The release profile explicitly serves static React assets and API from `http://127.0.0.1:8080`. Photo APIs include the one-click `POST /api/v1/passport/auto-process`; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
+The backend binds to `127.0.0.1`. Development uses port `18080` to avoid the common Oracle listener collision on `8080`, and CORS allows only `http://localhost:5173` by default. The release profile explicitly serves static React assets and API from `http://127.0.0.1:8080`. Photo APIs include the one-click job flow at `POST /api/v1/passport/auto-process/jobs`, which exposes backend-owned processing stages; see [API Contracts](docs/API_CONTRACTS.md). Configure `OC_WORK_DONE_API_PORT`, `OC_WORK_DONE_DEV_ORIGIN`, and `VITE_API_BASE_URL` as documented in [Development Setup](docs/DEVELOPMENT_SETUP.md).
 
 ## Verification commands
 
@@ -74,7 +74,7 @@ Generate full-resolution and preview A4 sheets with synthetic illustrated portra
 
 ## Passport Photo workflow
 
-The workspace starts one-click processing after a valid JPEG/PNG is selected in local mode. With an HTTPS cloud API configured, the photo remains in the browser until the user explicitly consents to remote processing. YuNet detection, crop framing, MODNet background composition, a 25-copy A4 sheet, and PDF output require both model files. Missing-model errors are explicit. See [Frontend documentation](frontend/README.md), [API Contracts](docs/API_CONTRACTS.md), and [Deployment](docs/DEPLOYMENT.md).
+The user selects a JPEG/PNG, reviews settings, then starts one-click processing. The progress view polls real backend stage states instead of fabricating completion. With an HTTPS cloud API configured, no photo is sent until explicit consent. YuNet detection, crop framing, MODNet background composition, A4 sheet, and PDF output require both checksum-pinned model files. Job results are retained only in bounded process memory for at most five minutes, not stored on disk. See [Frontend documentation](frontend/README.md), [API Contracts](docs/API_CONTRACTS.md), and [Deployment](docs/DEPLOYMENT.md).
 
 ## Scope and privacy
 

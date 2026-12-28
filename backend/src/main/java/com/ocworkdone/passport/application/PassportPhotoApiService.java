@@ -6,6 +6,7 @@ import com.ocworkdone.passport.face.*;
 import com.ocworkdone.passport.image.*;
 import com.ocworkdone.passport.layout.*;
 import com.ocworkdone.passport.background.BackgroundRemover;
+import com.ocworkdone.passport.background.BackgroundRemovalStep;
 import com.ocworkdone.shared.exceptions.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -154,21 +155,119 @@ public class PassportPhotoApiService {
 
     /** Runs the existing crop, local matting, layout, and PDF engines in order without writing user photos to disk. */
     public AutoProcessOutcome autoProcess(MultipartFile file, AutoProcessRequest request) {
-        AutoProcessRequest options = request == null ? new AutoProcessRequest(null, null, null, null) : request;
-        CropOutcome crop = crop(file, new PassportCropRequest(CropMode.AUTO, DEFAULT_PRESET.id(), options.selectedFaceIndex(), null));
-        if (!crop.successful()) return new AutoProcessOutcome(null, null, null, null, null, crop.failure());
-        ByteArrayMultipartFile cropped = new ByteArrayMultipartFile("file", "passport-photo.jpg", "image/jpeg", crop.jpeg());
-        byte[] composed = removeBackground(cropped, new BackgroundRemovalRequest(options.effectiveBackgroundColor()));
-        ByteArrayMultipartFile processed = new ByteArrayMultipartFile("photos", "passport-photo.png", "image/png", composed);
+        return autoProcess(file, request, ProcessingProgress.none());
+    }
+
+    public AutoProcessOutcome autoProcess(MultipartFile file, AutoProcessRequest request, ProcessingProgress progress) {
+        AutoProcessRequest options = request == null ? new AutoProcessRequest(null, null, null, null, null, null, null) : request;
+        ProcessingProgress observer = progress == null ? ProcessingProgress.none() : progress;
+        PhotoPreset preset = resolvePreset(options.effectivePresetId());
+        if (options.effectiveMode() == CropMode.MANUAL && options.manualCrop() == null)
+            throw badRequest("MANUAL_CROP_REQUIRED", "Manual crop coordinates are required for MANUAL mode.");
+        if (options.effectiveMode() == CropMode.AUTO && options.manualCrop() != null)
+            throw badRequest("UNEXPECTED_MANUAL_CROP", "manualCrop is only valid for MANUAL mode.");
+        if (options.effectiveMode() == CropMode.MANUAL && options.selectedFaceIndex() != null)
+            throw badRequest("UNEXPECTED_FACE_SELECTION", "selectedFaceIndex is only valid for AUTO mode.");
+        observer.update(ProcessingStage.VALIDATE_UPLOAD, ProcessingStepState.RUNNING, null);
+        observer.update(ProcessingStage.NORMALIZE_ORIENTATION, ProcessingStepState.PENDING, null);
+        LoadedImage loaded = load(file, new ImageLoadObserver() {
+            @Override public void imageValidated() {
+                observer.update(ProcessingStage.VALIDATE_UPLOAD, ProcessingStepState.COMPLETED, null);
+                observer.update(ProcessingStage.NORMALIZE_ORIENTATION, ProcessingStepState.RUNNING, null);
+            }
+            @Override public void orientationNormalized() {
+                observer.update(ProcessingStage.NORMALIZE_ORIENTATION, ProcessingStepState.COMPLETED, null);
+            }
+        });
+        byte[] cropJpeg;
+        byte[] composed;
+        byte[] sheetPng;
+        byte[] pdf;
+        int sheetWidth;
+        int sheetHeight;
         int quantity = options.effectiveQuantity();
-        List<MultipartFile> copies = new ArrayList<>(quantity);
-        for (int index = 0; index < quantity; index++) copies.add(processed);
-        LayoutOutcome sheet = layout(copies, options.layout());
-        byte[] pdf = createA4Pdf(sheet.png());
-        return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", DEFAULT_PRESET.outputWidthPixels(),
-                DEFAULT_PRESET.outputHeightPixels(), sheet.widthPixels(), sheet.heightPixels(), quantity,
-                List.of("Review the generated portrait and background before use.")),
-                crop.jpeg(), composed, sheet.png(), pdf, null);
+        try {
+            FaceDetectionResult detections = null;
+            CropResult calculated;
+            if (options.effectiveMode() == CropMode.AUTO) {
+                observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.RUNNING, null);
+                detections = cropService.detectFaces(loaded);
+                observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.COMPLETED, null);
+                observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.RUNNING, null);
+                calculated = cropService.calculateCrop(loaded, detections, preset, options.selectedFaceIndex());
+            } else {
+                observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.SKIPPED, null);
+                observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.RUNNING, null);
+                ManualCropRequest coordinates = options.manualCrop();
+                calculated = cropService.validateManualCrop(loaded,
+                        new CropRectangle(coordinates.x(), coordinates.y(), coordinates.width(), coordinates.height()), preset);
+            }
+            if (!calculated.successful()) {
+                observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.FAILED, calculated.status().name());
+                CropFailureResponse failure = new CropFailureResponse(calculated.status().name(), failureMessage(calculated.status()),
+                        calculated.status().name(), warningCodes(calculated.warnings()), detections == null ? List.of() : faceDtos(detections.faces()));
+                return new AutoProcessOutcome(null, null, null, null, null, failure);
+            }
+            observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.COMPLETED, null);
+
+            observer.update(ProcessingStage.CROP_PHOTO, ProcessingStepState.RUNNING, null);
+            BufferedImage cropImage = cropService.render(loaded.image(), calculated.crop(), preset);
+            try {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                cropService.writeJpeg(cropImage, output);
+                cropJpeg = output.toByteArray();
+            } catch (IOException exception) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", "The cropped photo could not be encoded.");
+            } finally { cropImage.flush(); }
+            observer.update(ProcessingStage.CROP_PHOTO, ProcessingStepState.COMPLETED, null);
+
+            observer.update(ProcessingStage.REMOVE_BACKGROUND, ProcessingStepState.RUNNING, null);
+            observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.PENDING, null);
+            BufferedImage croppedForMatting;
+            try { croppedForMatting = ImageIO.read(new ByteArrayInputStream(cropJpeg)); }
+            catch (IOException exception) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_DECODE_FAILED", "The cropped photo could not be decoded for background processing.");
+            }
+            if (croppedForMatting == null) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_DECODE_FAILED", "The cropped photo could not be decoded for background processing.");
+            BufferedImage colorized;
+            try {
+                Color background;
+                try { background = Color.decode(options.effectiveBackgroundColor()); }
+                catch (NumberFormatException exception) { throw badRequest("INVALID_BACKGROUND_COLOR", "Use a six-digit hex background color."); }
+                colorized = backgroundRemover.remove(croppedForMatting, background, step -> {
+                    if (step == BackgroundRemovalStep.MASK_READY) {
+                        observer.update(ProcessingStage.REMOVE_BACKGROUND, ProcessingStepState.COMPLETED, null);
+                        observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.RUNNING, null);
+                    } else {
+                        observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.COMPLETED, null);
+                    }
+                });
+            } finally { croppedForMatting.flush(); }
+            observer.update(ProcessingStage.RENDER_PHOTO, ProcessingStepState.RUNNING, null);
+            try {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                if (!ImageIO.write(colorized, "png", output)) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", "The processed photo could not be encoded.");
+                composed = output.toByteArray();
+            } catch (IOException exception) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", "The processed photo could not be encoded.");
+            } finally { colorized.flush(); }
+            observer.update(ProcessingStage.RENDER_PHOTO, ProcessingStepState.COMPLETED, null);
+
+            observer.update(ProcessingStage.ARRANGE_A4, ProcessingStepState.RUNNING, null);
+            ByteArrayMultipartFile processed = new ByteArrayMultipartFile("photos", "passport-photo.png", "image/png", composed);
+            List<MultipartFile> copies = new ArrayList<>(quantity);
+            for (int index = 0; index < quantity; index++) copies.add(processed);
+            LayoutOutcome sheet = layout(copies, options.layout());
+            sheetPng = sheet.png(); sheetWidth = sheet.widthPixels(); sheetHeight = sheet.heightPixels();
+            observer.update(ProcessingStage.ARRANGE_A4, ProcessingStepState.COMPLETED, null);
+
+            observer.update(ProcessingStage.PREPARE_PREVIEW, ProcessingStepState.RUNNING, null);
+            pdf = createA4Pdf(sheetPng);
+            observer.update(ProcessingStage.PREPARE_PREVIEW, ProcessingStepState.COMPLETED, null);
+        } finally { loaded.image().flush(); }
+        return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", preset.outputWidthPixels(),
+                preset.outputHeightPixels(), sheetWidth, sheetHeight, quantity,
+                List.of("Review the generated portrait and background before use.")), cropJpeg, composed, sheetPng, pdf, null);
     }
 
     private static byte[] createA4Pdf(byte[] sheetPng) {
@@ -194,8 +293,12 @@ public class PassportPhotoApiService {
     }
 
     private LoadedImage load(MultipartFile file) {
+        return load(file, new ImageLoadObserver() { });
+    }
+
+    private LoadedImage load(MultipartFile file, ImageLoadObserver observer) {
         if(file==null||file.isEmpty()) throw badRequest("INVALID_IMAGE","A non-empty image file is required.");
-        try(InputStream input=file.getInputStream()) { return imageLoader.load(input); }
+        try(InputStream input=file.getInputStream()) { return imageLoader.load(input, observer); }
         catch(ImageValidationException exception) {
             HttpStatus status=switch(exception.code()) {
                 case "IMAGE_TOO_LARGE","IMAGE_DIMENSIONS_EXCEEDED" -> HttpStatus.PAYLOAD_TOO_LARGE;

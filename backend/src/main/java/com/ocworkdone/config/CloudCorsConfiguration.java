@@ -19,7 +19,7 @@ public class CloudCorsConfiguration {
             @Override public void addCorsMappings(CorsRegistry registry) {
                 registry.addMapping("/api/**")
                         .allowedOrigins(allowedOrigins)
-                        .allowedMethods("GET", "POST", "OPTIONS")
+                        .allowedMethods("GET", "POST", "DELETE", "OPTIONS")
                         .allowedHeaders("Accept", "Content-Type")
                         .exposedHeaders("X-Processing-Mode", "X-Photo-Width-Px", "X-Photo-Height-Px",
                                 "X-Sheet-Width-Px", "X-Sheet-Height-Px")

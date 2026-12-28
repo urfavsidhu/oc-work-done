@@ -1,5 +1,6 @@
 import type {
   ApiErrorResponse,
+  AutoProcessJobStatus,
   AutoProcessResult,
   CropFailureResponse,
   CropRequest,
@@ -198,31 +199,75 @@ export function createLayout(
 
 export async function autoProcessPhoto(
   file: File,
-  options: { quantity: number; backgroundColor: string; layout: LayoutRequest },
+  options: { quantity: number; backgroundColor: string; layout: LayoutRequest; presetId?: string; selectedFaceIndex?: number; mode?: 'AUTO' | 'MANUAL'; manualCrop?: { x: number; y: number; width: number; height: number } },
   signal?: AbortSignal,
+  onProgress?: (status: AutoProcessJobStatus) => void,
 ): Promise<AutoProcessResult> {
   assertPhotoConsent();
   const form = new FormData();
   form.append('file', file);
   addJsonPart(form, options);
-  const response = await fetch(apiUrl('/v1/passport/auto-process'), {
+  const accepted = await request<{ jobId: string }>('/v1/passport/auto-process/jobs', {
     method: 'POST', body: form, signal,
-    headers: { Accept: 'multipart/form-data, application/json' }, cache: 'no-store',
-  }).catch((error: unknown) => {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError('The local backend could not be reached.');
+    headers: { Accept: 'application/json' }, cache: 'no-store',
   });
-  if (!response.ok) {
-    const error = await response.json().catch(() => null) as ApiErrorResponse | CropFailureResponse | null;
-    throw new ApiClientError(error && 'detail' in error ? error.detail : error?.message ?? 'The local backend returned an error.', response.status, error?.code, error ?? undefined);
+  try {
+    while (true) {
+      if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
+      const status = await request<AutoProcessJobStatus>(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}`, {
+        method: 'GET', signal, headers: { Accept: 'application/json' }, cache: 'no-store',
+      });
+      onProgress?.(status);
+      if (status.status === 'COMPLETED') break;
+      if (status.status === 'FAILED') {
+        throw new ApiClientError(status.message ?? 'Photo processing failed.', status.failure ? 422 : 503,
+          status.errorCode ?? status.failure?.code, status.failure ?? undefined);
+      }
+      if (status.status === 'CANCELLED') throw new DOMException('Processing cancelled.', 'AbortError');
+      await waitForNextStatus(signal);
+    }
+    const response = await fetch(apiUrl(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}/result`), {
+      method: 'GET', signal, headers: { Accept: 'multipart/form-data' }, cache: 'no-store',
+    }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error;
+      throw new ApiClientError('The local backend could not be reached while retrieving the result.');
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null) as ApiErrorResponse | null;
+      throw new ApiClientError(error?.detail ?? error?.title ?? 'The local backend returned an error.', response.status, error?.code, error ?? undefined);
+    }
+    const parts = await response.formData();
+    const manifestPart = parts.get('manifest');
+    const crop = parts.get('crop');
+    const photo = parts.get('photo');
+    const sheet = parts.get('sheet');
+    const pdf = parts.get('pdf');
+    if (typeof manifestPart !== 'string' || !(crop instanceof Blob) || !(photo instanceof Blob) || !(sheet instanceof Blob) || !(pdf instanceof Blob))
+      throw new ApiClientError('The backend returned an incomplete processing result.');
+    return { manifest: JSON.parse(manifestPart) as AutoProcessResult['manifest'], crop, photo, sheet, pdf };
+  } catch (error) {
+    if (signal?.aborted) {
+      void fetch(apiUrl(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}`), {
+        method: 'DELETE', cache: 'no-store',
+      }).catch(() => undefined);
+    }
+    throw error;
   }
-  const parts = await response.formData();
-  const manifestPart = parts.get('manifest');
-  const crop = parts.get('crop');
-  const photo = parts.get('photo');
-  const sheet = parts.get('sheet');
-  const pdf = parts.get('pdf');
-  if (typeof manifestPart !== 'string' || !(crop instanceof Blob) || !(photo instanceof Blob) || !(sheet instanceof Blob) || !(pdf instanceof Blob))
-    throw new ApiClientError('The backend returned an incomplete processing result.');
-  return { manifest: JSON.parse(manifestPart) as AutoProcessResult['manifest'], crop, photo, sheet, pdf };
+}
+
+function waitForNextStatus(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const finish = () => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      reject(new DOMException('Processing cancelled.', 'AbortError'));
+    };
+    const timer = window.setTimeout(finish, 350);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
 }

@@ -1,37 +1,38 @@
 # Project Status
 
-**Current task:** Vercel and Render deployment repair, branch `premium-dashboard-v2`.
+**Current task:** Passport Photo Maker V2 automation, branch `feature/passport-photo-automation-v2`, based on `main` commit `f1fc73b`.
 
-**Release state:** Not deployed and not release-ready. No Vercel/Render service was changed. No live service URL or credentials were supplied.
+**Release state:** Existing production is still separate from this feature branch. A read-only check on 2026-12-28 found production `GET /api/tools` reporting Passport Photo Maker as `COMING_SOON`. No hosted service was changed.
 
 ## Current implementation
 
 - Java 25 Spring Boot modular monolith; React 19 / TypeScript / Vite frontend.
 - Local mode remains default, loopback-only. A dedicated `cloud` profile binds to `0.0.0.0`, uses Render's `PORT`, requires exact origin and host allowlists, and bounds image requests/concurrency.
 - The frontend has a consent gate before any photo is sent to a configured remote HTTPS backend. Local mode needs no cloud consent.
-- `backend/Dockerfile` is a two-stage Java 25 build and non-root runtime. Docker context is `backend/`. Models are excluded by default; the opt-in build step downloads pinned files and checks SHA-256.
+- `backend/Dockerfile` is a multi-stage Java 25 build and non-root runtime. It now includes the pinned models by default through a checksum-verified build stage. Model files are never committed.
 - Vercel SPA routing config is present. Production builds have no localhost API fallback; `VITE_API_BASE_URL` must be configured explicitly.
-- YuNet and MODNet Java ONNX Runtime adapters and one-click processing exist. The default container has no models, so both model-dependent operations report unavailable until model files are explicitly provisioned.
+- YuNet and MODNet Java ONNX Runtime adapters exist. A new bounded, in-memory job API reports real stage updates and returns individual photo, sheet, and PDF artifacts. The prior synchronous endpoint remains for compatibility.
 - API health remains a lightweight check and does not assert processing capability.
 
 ## Verification performed
 
 - Node `v24.16.0`; `npm ci` passed.
-- Frontend typecheck passed, ESLint passed, 19/19 Node tests passed (including API URL validation), and Vite production build passed.
-- Java 25 backend `clean verify` passed after making `ApiFoundationTest` independent of ignored local model files: 55 tests, 0 failures, 0 errors, 0 skipped.
-- Cloud MockMvc tests passed 3/3 during that run, covering configured cross-site origin, CORS preflight, rejected origin, and rejected host.
-- Real local YuNet and MODNet ONNX tests passed in that run. This is not portrait-quality evidence.
-- `docker` is unavailable in this environment. Docker image build and container startup are blocked. Separately, the packaged JAR was started with the cloud profile on `PORT=18081`; its health endpoint returned `ok` and its startup log confirmed that port. Windows denied `Get-NetTCPConnection` access, so live socket-address inspection was unavailable; the profile config explicitly sets `server.address: 0.0.0.0`.
-- `git fetch` was blocked by `.git/FETCH_HEAD` permission; `git ls-remote` could not reach GitHub. Local `HEAD` and cached `origin/premium-dashboard-v2` both show `06de16a` at inspection time, but a fresh remote check is unavailable.
+- Frontend typecheck, ESLint, 19/19 Node tests, and Vite production build passed.
+- Java 25 `mvn clean verify` passed: 61 tests, 0 failures, 0 errors, 2 skipped (the environment-gated real-model tests).
+- Focused real local ONNX tests passed 4/4 with ignored YuNet/MODNet files: blank-image YuNet and synthetic-image MODNet inference. Latest MODNet timings were 554 ms first inference and 217 ms repeated, with 20 MiB JVM-used memory; these are Windows synthetic results, not Linux or real portrait quality.
+- New job-service/API tests passed for ordered stage reports, crop failure recovery data, one-job concurrency, cancellation, multipart result retrieval, and manual-crop continuation with detection legitimately skipped.
+- Packaged JAR smoke with absolute local model paths reported the tool `AVAILABLE`; a generated blank image produced real YuNet `NO_FACE_DETECTED` and the expected failed/skipped stages.
+- Production `GET /api/tools` was checked read-only and reported `COMING_SOON`, confirming the current hosted image lacks one or both configured models.
+- Docker is unavailable; image build, container startup, Linux model memory, and container-level end-to-end tests remain blocked.
+- No approved portrait fixtures or browser E2E were available. Rendering, matting, crop quality, and print lifecycle remain unverified on real photos/browsers.
 
 ## Remaining blockers
 
-- Build and run Docker, then verify cloud-profile health, CORS preflight, rejection cases, and bounded processing inside the container.
-- Build and run Docker, then verify cloud-profile health, CORS preflight, rejection cases, and bounded processing.
-- Configure an actual Render hostname and Vercel `VITE_API_BASE_URL`; run live frontend/backend connectivity and consent tests.
-- Current Render Free plan is documented as 0.1 CPU / 512 MB, with idle spin-down and ephemeral filesystem. Linux ONNX peak memory and realistic photo-processing success have not been measured. Do not claim reliable photo processing on Free.
-- Model source cards declare MIT (YuNet) and Apache-2.0 (MODNet), with SHA-pinned build scripts. Review current terms/data provenance before enabling model inclusion.
-- No approved portrait fixture or browser E2E run is available. Detection/framing and matting quality are not verified on real portraits.
+- Build and run the Docker image with its model-provisioning build stage, then verify container cloud profile and full synthetic job flow.
+- Confirm Render rebuild receives `INCLUDE_LOCAL_MODELS=true`; verify the deployed `GET /api/tools` becomes `AVAILABLE`.
+- Test actual production consent, job polling/result download, browser responsiveness, and print/cancel behavior.
+- Linux ONNX peak memory and latency remain unmeasured. Render Free is documented as 0.1 CPU / 512 MB; do not claim reliable inference until a real deployment measurement succeeds.
+- No approved portrait fixture is available; real portrait face detection/framing and hair/shoulder segmentation quality remain unverified.
 - Public cloud endpoints have no authentication or user-level rate limiter. The in-memory one-request semaphore is only a capacity guard.
 
 See [Deployment](DEPLOYMENT.md), [Test Report](TEST_REPORT.md), and [Known Issues](KNOWN_ISSUES.md). No main merge or external deployment was performed.

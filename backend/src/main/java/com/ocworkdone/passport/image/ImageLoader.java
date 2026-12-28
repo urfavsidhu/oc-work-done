@@ -14,6 +14,11 @@ public final class ImageLoader {
     public ImageLoader(ImageLimits limits) { this.limits = limits; }
 
     public LoadedImage load(InputStream source) {
+        return load(source, new ImageLoadObserver() { });
+    }
+
+    public LoadedImage load(InputStream source, ImageLoadObserver observer) {
+        if (observer == null) throw new IllegalArgumentException("An image load observer is required.");
         byte[] bytes;
         try { bytes = readBounded(source, limits.maximumEncodedBytes()); }
         catch (IOException ex) { throw new ImageValidationException("INVALID_IMAGE", "Unable to read image data"); }
@@ -31,9 +36,11 @@ public final class ImageLoader {
                 if (width < 1 || height < 1 || width > limits.maximumWidth() || height > limits.maximumHeight()
                         || (long) width * height > limits.maximumPixels())
                     throw new ImageValidationException("IMAGE_DIMENSIONS_EXCEEDED", "Image dimensions exceed the configured limits");
+                observer.imageValidated();
                 BufferedImage decoded = reader.read(0);
                 if (decoded == null) throw new ImageValidationException("CORRUPTED_IMAGE", "Image data is corrupted or incomplete");
                 BufferedImage rgb = orientAndNormalize(decoded, exifOrientation(bytes));
+                observer.orientationNormalized();
                 return new LoadedImage(rgb, format.equals("jpg") ? "jpeg" : format);
             } catch (IOException | RuntimeException ex) {
                 if (ex instanceof ImageValidationException validation) throw validation;

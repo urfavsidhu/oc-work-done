@@ -104,6 +104,8 @@ Offline operation must remain possible in local mode after dependencies, runtime
 
 ## 7. Initial Passport Photo Maker Requirements
 
+One-click photo processing must report backend-owned stage states; frontend progress must not simulate successful stages. Job state may remain only in bounded process memory with random bearer identifiers and an explicit short expiry. Avoid database or permanent photo storage.
+
 The first module must eventually support:
 
 - Common portrait image formats, initially JPEG and PNG.

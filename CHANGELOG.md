@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased - Passport Photo Maker V2 automation
+
+- Changed upload selection to validate and preview only; the user starts generation with one primary action after cloud consent when remote mode is configured.
+- Added process-local asynchronous jobs with bounded one-at-a-time execution, random bearer job IDs, real backend stage updates, cancellation, and five-minute result expiry.
+- Added job status and result endpoints; output remains binary multipart data with individual photo, sheet and A4 PDF.
+- Wired the selected preset into the pipeline and added selected face, color, quantity and layout settings to the generated result.
+- Provisioned pinned YuNet and MODNet model artifacts by default in the Docker build stage. Model binaries remain outside Git.
+- Added job lifecycle/API tests and documented the production finding that the deployed backend currently reports `COMING_SOON`.
+
 ## Unreleased — Vercel/Render deployment repair
 
 - Fixed the print iframe lifecycle using `contentWindow`'s typed `afterprint` event and cleanup fallback; TypeScript remains enabled.

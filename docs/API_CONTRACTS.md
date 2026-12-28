@@ -5,7 +5,7 @@
 All app endpoints use `/api`. Passport Photo contracts are under `/api/v1/passport`.
 
 - Local mode is the default. It binds to `127.0.0.1`, allows the exact `OC_WORK_DONE_DEV_ORIGIN` (default `http://localhost:5173`), checks loopback Host, and rejects `Sec-Fetch-Site: cross-site`.
-- Cloud mode is explicit. It binds to `0.0.0.0:${PORT:8080}` and requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`. Forwarded headers are not trusted. CORS has credentials disabled and allows GET/POST/OPTIONS, `Accept` and `Content-Type`.
+- Cloud mode is explicit. It binds to `0.0.0.0:${PORT:8080}` and requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`. Forwarded headers are not trusted. CORS has credentials disabled and allows GET/POST/DELETE/OPTIONS, `Accept` and `Content-Type`.
 - The frontend requires consent before sending a photo to a remote HTTPS URL. The backend is public and has no authentication; direct clients can still call it. CORS is not authentication.
 - Local request limits: 20 MiB per file, 25 MiB per request, 8000 pixels per side and 40 million decoded pixels. Cloud: 8 MiB per file, 12 MiB per request, 4000 pixels per side and 8 million decoded pixels.
 - Cloud mode permits one concurrent Passport Photo POST per instance; busy requests receive `429 PROCESSING_CAPACITY_REACHED`. This is a concurrency bound, not a rate limiter.
@@ -51,7 +51,7 @@ Consumes 1–25 repeated `photos` file parts already at configured output dimens
 
 Success is full-resolution `200 image/png` with `X-Sheet-Width-Px` and `X-Sheet-Height-Px`. The renderer does not resize tiles. Invalid/overflowing layouts return 422.
 
-## `POST /api/v1/passport/auto-process`
+## Legacy `POST /api/v1/passport/auto-process`
 
 Consumes multipart `file` and optional JSON `request` with:
 
@@ -71,6 +71,26 @@ curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" htt
 
 The frontend presents the PNG/PDF results. The browser print action opens a print dialog; choose A4 and actual size/100%.
 
+## Asynchronous one-click jobs
+
+### `POST /api/v1/passport/auto-process/jobs`
+
+Starts a bounded asynchronous processing job. Multipart parts are `file` and optional JSON `request` with `quantity` (1â€“25, default 25), `selectedFaceIndex` (zero-based optional AUTO selection), `backgroundColor` (six-digit RGB, default `#2563EB`), `layout` (optional `/layout` overrides), and `presetId` (currently `35x45mm`, default). `mode` is `AUTO` by default or `MANUAL`; MANUAL requires `manualCrop` in oriented source pixels, top-left origin, right/bottom exclusive. Manual jobs legitimately mark face detection skipped and continue at crop validation. Success is `202 application/json` with a random `jobId`. Only one job can run per backend instance; a second start receives `429 PROCESSING_BUSY`.
+
+### `GET /api/v1/passport/auto-process/jobs/{jobId}`
+
+Returns `200 application/json` with status, ordered stage statuses and safe failure information. The ten stages are `VALIDATE_UPLOAD`, `NORMALIZE_ORIENTATION`, `DETECT_FACE`, `CALCULATE_FRAMING`, `CROP_PHOTO`, `REMOVE_BACKGROUND`, `APPLY_BACKGROUND_COLOR`, `RENDER_PHOTO`, `ARRANGE_A4`, and `PREPARE_PREVIEW`. Each stage is `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, or `SKIPPED`. State transitions come from backend processing callbacks; the frontend does not synthesize completion percentages. A crop failure includes the existing crop failure payload and face detections.
+
+### `GET /api/v1/passport/auto-process/jobs/{jobId}/result`
+
+Returns `409 PROCESSING_JOB_NOT_COMPLETE` until successful completion. Success is the same no-store multipart response documented for the synchronous endpoint: JSON manifest, crop JPEG, processed photo PNG, full-resolution sheet PNG and A4 PDF.
+
+### `DELETE /api/v1/passport/auto-process/jobs/{jobId}`
+
+Requests cancellation and returns `204`. The worker stops at the next processing boundary; a native ONNX call may not be interruptible in the middle.
+
+Job IDs are 256-bit random bearer tokens. Keep them private. Upload bytes and results live only in bounded process memory; total retained result artifacts are capped at 40 MiB and completed/failed jobs expire after five minutes. No database or application-managed photo file is used. The job endpoints are process-local and require polling/result requests to reach the same backend instance.
+
 ## Errors
 
 Standard errors include `timestamp`, HTTP `status`, `code`, `title`, safe human-readable `detail`, `path`, and field validation details where applicable. They omit stack traces, local paths, filenames, request bodies, and image data.
@@ -82,7 +102,7 @@ Standard errors include `timestamp`, HTTP `status`, `code`, `title`, safe human-
 | 413 | `REQUEST_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_DIMENSIONS_EXCEEDED`, `LAYOUT_OUTPUT_TOO_LARGE` |
 | 415 | `UNSUPPORTED_IMAGE_FORMAT` |
 | 422 | `PHOTO_CAPACITY_EXCEEDED`, crop statuses, `PHOTO_DIMENSIONS_MISMATCH` |
-| 429 | `PROCESSING_CAPACITY_REACHED` (cloud in-flight cap) |
+| 429 | `PROCESSING_CAPACITY_REACHED` (cloud in-flight cap), `PROCESSING_BUSY` (job already running) |
 | 503 | `MODEL_UNAVAILABLE`, `BACKGROUND_MODEL_UNAVAILABLE` |
 
 ## Verification limits

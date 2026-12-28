@@ -17,6 +17,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 
 /** ONNX Runtime adapter, isolated from crop/layout logic. Loads only an explicitly configured local model. */
 @Component
@@ -35,7 +36,13 @@ public final class OnnxBackgroundRemover implements BackgroundRemover {
     }
 
     @Override public BufferedImage remove(BufferedImage input, Color backgroundColor) {
+        return remove(input, backgroundColor, ignored -> { });
+    }
+
+    @Override public BufferedImage remove(BufferedImage input, Color backgroundColor,
+                                          Consumer<BackgroundRemovalStep> progress) {
         if (input == null || backgroundColor == null) throw new IllegalArgumentException("Image and background color are required.");
+        if (progress == null) throw new IllegalArgumentException("A processing observer is required.");
         try {
             INFERENCE_SLOT.acquire();
             try {
@@ -53,7 +60,10 @@ public final class OnnxBackgroundRemover implements BackgroundRemover {
                     for (int y = 0; y < prepared.inferenceHeight(); y++)
                         System.arraycopy(output[0][0][y], 0, flattened, y * prepared.inferenceWidth(), prepared.inferenceWidth());
                     AlphaMatte matte = postProcessor.restore(flattened, prepared);
-                    return compositor.composite(input, matte, backgroundColor);
+                    progress.accept(BackgroundRemovalStep.MASK_READY);
+                    BufferedImage composed = compositor.composite(input, matte, backgroundColor);
+                    progress.accept(BackgroundRemovalStep.COMPOSITE_READY);
+                    return composed;
                 } catch (OrtException exception) {
                     throw modelUnavailable("Local portrait inference could not be completed.", exception);
                 }

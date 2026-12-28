@@ -6,7 +6,7 @@ Local mode is the default for development and the Windows preview. The Java back
 
 When the frontend is built with a non-loopback `VITE_API_BASE_URL`, it identifies the remote backend and will not send a photo until the user confirms. Consent exists only in the current page's memory and is reset by reload/navigation that remounts the module. Detection, crop, background, layout, and one-click endpoints all enforce the consent gate in the frontend client. Only HTTPS remote URLs are allowed. Vercel hosts static frontend assets; the photo is sent directly from the browser to the explicitly configured Render backend.
 
-Cloud mode means the selected photograph and derived images are transmitted to and processed by the configured backend. The application does not intentionally persist photos or log request bodies, names, pixels, or image content. Multipart requests above the configured threshold may use framework-managed temporary files, which are cleaned by Spring after request handling. Render uses an ephemeral filesystem on the Free plan, but platform-level network/service metadata may still be processed under Render's terms. Do not upload a photo unless the user has consented to this remote handling.
+Cloud mode means the selected photograph and derived images are transmitted to and processed by the configured backend. The application does not intentionally persist photos or log request bodies, names, pixels, or image content. The one-click job holds the input in bounded process memory while processing and retains up to 40 MiB of result artifacts for at most five minutes; cancellation/expiry removes result references. Multipart requests may use framework-managed temporary files, which are cleaned by Spring after request handling. Render uses an ephemeral filesystem, but platform-level network/service metadata may still be processed under Render's terms. Do not upload a photo unless the user has consented to this remote handling.
 
 ## Local request protection
 
@@ -17,14 +17,14 @@ Cloud mode means the selected photograph and derived images are transmitted to a
 ## Cloud request protection
 
 - Cloud profile is opt-in and binds to `0.0.0.0` on `${PORT:8080}`. It requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`; configure the actual Vercel origin and Render service hostname. Do not use wildcards.
-- The filter validates the direct Host header and exact Origin before multipart/controller processing. It does not trust `Forwarded` or `X-Forwarded-*` headers. Valid cross-site browser requests are accepted only for configured origins; preflight supports GET, POST, OPTIONS and only required headers. Credentials are disabled.
+- The filter validates the direct Host header and exact Origin before multipart/controller processing. It does not trust `Forwarded` or `X-Forwarded-*` headers. Valid cross-site browser requests are accepted only for configured origins; preflight supports GET, POST, DELETE and OPTIONS with only required headers. Credentials are disabled.
 - Cloud upload limits are 8 MiB per image, 12 MiB per request, and 8 million decoded pixels, with 4000-pixel side bounds. Tomcat has two worker threads and a four-request accept queue. A global per-instance semaphore permits one active Passport Photo POST at a time and returns 429 when busy.
 - There is no user-level rate limiter, authentication, or per-session request capability. Direct clients can call the public API; Host/Origin/CORS are not authentication. Do not treat these settings as a complete public-service abuse defense.
 - Java uses a 45% maximum heap ratio in Docker to leave headroom for native ONNX and Java2D allocations. This is a conservative starting limit, not a measured guarantee that a free Render instance can complete model inference.
 
 ## Models and dependencies
 
-Model files are not committed. YuNet and MODNet adapters verify expected checksums and model metadata on initialization. The default Docker build does not download or include models. `INCLUDE_LOCAL_MODELS=true` is an explicit build-time choice that downloads pinned artifacts and verifies SHA-256. Upstream declares the MODNet artifact Apache-2.0 and the YuNet model directory MIT; review license notices, source terms, and training-data provenance before redistribution. Processing never downloads model files.
+Model files are not committed. YuNet and MODNet adapters verify expected checksums and model metadata on initialization. Docker defaults to checksum-verified model provisioning during build; `INCLUDE_LOCAL_MODELS=false` deliberately creates a model-free image. Upstream declares the MODNet artifact Apache-2.0 and the YuNet model directory MIT; review license notices, source terms, and training-data provenance before redistribution. Processing never downloads model files.
 
 ## Health and capability accuracy
 

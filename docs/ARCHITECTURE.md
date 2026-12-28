@@ -27,6 +27,10 @@ Spring Boot REST adapter
 
 Health (`GET /api/health`) confirms only that the HTTP application is serving. It does not prove that YuNet or MODNet model files exist or are valid. Tool availability reflects model file presence; processing adapters perform integrity and metadata checks and return explicit errors if those checks fail.
 
+## One-click progress jobs
+
+One-click processing uses an in-memory job service with one active job per backend process. The frontend polls ordered processing states and retrieves binary result artifacts after completion. Job identifiers are unguessable bearer tokens; completed results expire after five minutes. This does not use a database, but it requires the job start, polling, and result requests to reach the same process.
+
 ## Module boundaries
 
 Backend code uses `com.ocworkdone` and is organized by feature. The `passport` module owns its REST DTOs, orchestration, crop and image rules, face and background adapters, and A4 layout. Controllers validate/adapt transport data and do not duplicate business logic. Image processing remains independent of React and HTTP where practical. `FaceDetector` and `BackgroundRemover` are replaceable processing interfaces. The UI uses a typed frontend tool registry; backend tool metadata remains authoritative for server processing availability.
@@ -43,7 +47,7 @@ Local mode stays loopback-only and checks exact origin, Host, and browser fetch 
 
 ## Docker and hosted deployment
 
-The backend Docker build context is `backend/`. Its multi-stage Java 25 image runs headless and as a non-root user, reads the runtime `PORT`, and uses a conservative heap ceiling. Models are excluded by default. They can be provisioned during an explicit Docker build with SHA-256 checks; model licenses and current source terms must be reviewed before setting `INCLUDE_LOCAL_MODELS=true`. The default image reports both model-dependent capabilities unavailable until model files are included.
+The backend Docker build context is `backend/`. Its multi-stage Java 25 image runs headless and as a non-root user, reads the runtime `PORT`, and uses a conservative heap ceiling. The image build provisions checksum-pinned models by default; set `INCLUDE_LOCAL_MODELS=false` for an intentionally model-free build. The Java application never downloads models at request time. Render's live service must rebuild from this branch before it can use the models.
 
 Vercel serves the static Vite build; it never handles image requests through a Vercel function. Browser requests go to the configured HTTPS Render API after consent. See [Deployment](DEPLOYMENT.md) for exact configuration and known hosting constraints.
 

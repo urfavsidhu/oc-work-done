@@ -1,6 +1,7 @@
 package com.ocworkdone.passport.api;
 
 import com.ocworkdone.passport.application.PassportPhotoApiService;
+import com.ocworkdone.passport.application.AutoProcessJobService;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -17,7 +18,8 @@ import java.util.List;
 @RequestMapping("/api/v1/passport")
 public class PassportPhotoController {
     private final PassportPhotoApiService service;
-    public PassportPhotoController(PassportPhotoApiService service) { this.service=service; }
+    private final AutoProcessJobService jobs;
+    public PassportPhotoController(PassportPhotoApiService service, AutoProcessJobService jobs) { this.service=service; this.jobs=jobs; }
 
     @GetMapping("/presets")
     public PresetListResponse presets() { return service.presets(); }
@@ -57,6 +59,33 @@ public class PassportPhotoController {
         PassportPhotoApiService.AutoProcessOutcome outcome = service.autoProcess(file, request);
         if (!outcome.successful()) return ResponseEntity.unprocessableEntity().contentType(MediaType.APPLICATION_JSON)
                 .cacheControl(CacheControl.noStore()).body(outcome.failure());
+        return autoProcessMultipart(outcome);
+    }
+
+    @PostMapping(value="/auto-process/jobs", consumes=MediaType.MULTIPART_FORM_DATA_VALUE,
+            produces=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AutoProcessJobAcceptedResponse> startAutoProcess(@RequestPart("file") MultipartFile file,
+            @Valid @RequestPart(name="request", required=false) AutoProcessRequest request) {
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(jobs.start(file, request));
+    }
+
+    @GetMapping(value="/auto-process/jobs/{jobId}", produces=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<AutoProcessJobStatusResponse> autoProcessStatus(@PathVariable String jobId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.status(jobId));
+    }
+
+    @GetMapping(value="/auto-process/jobs/{jobId}/result")
+    public ResponseEntity<?> autoProcessResult(@PathVariable String jobId) {
+        return autoProcessMultipart(jobs.result(jobId));
+    }
+
+    @DeleteMapping(value="/auto-process/jobs/{jobId}")
+    public ResponseEntity<Void> cancelAutoProcess(@PathVariable String jobId) {
+        jobs.cancel(jobId);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private static ResponseEntity<?> autoProcessMultipart(PassportPhotoApiService.AutoProcessOutcome outcome) {
         String boundary = "ocwd-" + UUID.randomUUID().toString().replace("-", "");
         try {
             ByteArrayOutputStream body = new ByteArrayOutputStream();

@@ -2,7 +2,7 @@
 
 ## Status
 
-Repository configuration is prepared but no Vercel or Render service has been changed. A live Render service URL, Docker daemon, and deployment credentials were not supplied. Do not treat this branch as deployed or release-ready. The default backend Docker build includes no model weights; model-dependent features return unavailable until pinned models are explicitly provisioned.
+Repository configuration is prepared, but this feature branch has not been deployed. A read-only production check on 2026-12-28 found `GET https://oc-work-done.onrender.com/api/tools` reporting Passport Photo Maker as `COMING_SOON`. The feature branch now defaults to including hash-verified model weights at Docker build; no live Render or Vercel service was changed by this task.
 
 ## Vercel frontend
 
@@ -16,7 +16,7 @@ Create or update the Vercel project using the existing repository. No provider c
 | Build command | `npm run build` |
 | Output directory | `dist` |
 | Node.js | `24.x` (repository `.nvmrc`: `24.16.0`; matches `package.json` engines) |
-| Production env | `VITE_API_BASE_URL=https://<actual-render-service>.onrender.com/api` |
+| Production env | `VITE_API_BASE_URL=https://oc-work-done.onrender.com/api` |
 
 Configure Preview `VITE_API_BASE_URL` to a test backend if available. Do not put secrets in this variable: Vite embeds it in public JavaScript. `.env.example` retains the loopback URL for local development. `frontend/vercel.json` routes client-side paths to `index.html`; API traffic uses the configured absolute backend URL.
 
@@ -42,19 +42,19 @@ Set runtime environment variables in Render:
 ```text
 SPRING_PROFILES_ACTIVE=cloud
 OC_WORK_DONE_ALLOWED_ORIGINS=https://ocworkdone.vercel.app
-OC_WORK_DONE_ALLOWED_HOSTS=<actual-render-service>.onrender.com
+OC_WORK_DONE_ALLOWED_HOSTS=oc-work-done.onrender.com
 OC_WORK_DONE_MODNET_PATH=/app/models/modnet_photographic_portrait_matting.onnx
 OC_WORK_DONE_YUNET_PATH=/app/models/face_detection_yunet_2023mar.onnx
 INCLUDE_LOCAL_MODELS=true
 ```
 
-Render injects `PORT`; do not replace it with a fixed cloud port. `INCLUDE_LOCAL_MODELS=true` is also used as a Docker build argument by Render and downloads the checksum-pinned model files during image build, not on photo requests. The default is `false`. Review model license and data provenance before enabling it. If false, health still returns 200 but the tool registry reports unavailable/coming soon and the processors return safe model-unavailable errors. Do not mistake health for feature readiness.
+Render injects `PORT`; do not replace it with a fixed cloud port. Render passes service environment variables as Docker build args. `INCLUDE_LOCAL_MODELS=true` downloads checksum-pinned model files at image build, never on photo requests. The current Dockerfile default is `true`; set it to `false` only for a deliberately model-free image. If false, health still returns 200 while the tool registry reports `COMING_SOON` and processors return safe model-unavailable errors. Do not mistake health for feature readiness.
 
 The backend cloud profile rejects startup if exact allowed origins/hosts are empty. Do not use wildcard origins, trust forwarded headers, or place secrets in build arguments. No API keys are required.
 
 ## Model files
 
-The model provisioning script is `backend/scripts/provision-models.sh`. It downloads pinned YuNet and MODNet ONNX files and checks their SHA-256 before installation in the image. The source model repositories declare MIT for the YuNet model directory and Apache-2.0 for MODNet; see `backend/model-notices/NOTICE.md`. The files and their license notices are not in Git. Build without weights by default; enable only after reviewing current terms and dataset provenance. The Java app never downloads a model. Render's ephemeral filesystem does not preserve runtime downloads, which is why provisioning is a Docker build step.
+The model provisioning script is `backend/scripts/provision-models.sh`. It downloads pinned YuNet and MODNet ONNX files and checks their SHA-256 before installation in the image. The source model repositories declare MIT for the YuNet model directory and Apache-2.0 for MODNet; see `backend/model-notices/NOTICE.md`. Model binaries are not in Git. The Java app never downloads a model. Render's ephemeral filesystem does not preserve runtime downloads, which is why provisioning is a Docker build step.
 
 ## Resource and privacy constraints
 

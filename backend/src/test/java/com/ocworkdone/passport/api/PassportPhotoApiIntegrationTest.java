@@ -147,11 +147,14 @@ class PassportPhotoApiIntegrationTest {
     }
 
     @Test void oneClickReturnsPhotoSheetAndA4PdfWithoutBase64() throws Exception {
-        when(backgroundRemover.remove(any(),any())).thenAnswer(invocation -> {
+        when(backgroundRemover.remove(any(),any(),any())).thenAnswer(invocation -> {
             BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
             Graphics2D graphics = output.createGraphics();
             try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
             finally { graphics.dispose(); }
+            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
             return output;
         });
         var response = mockMvc.perform(multipart("/api/v1/passport/auto-process")
@@ -182,7 +185,72 @@ class PassportPhotoApiIntegrationTest {
             assertEquals(210f * 72f / 25.4f, document.getPage(0).getMediaBox().getWidth(), 0.05f);
             assertEquals(297f * 72f / 25.4f, document.getPage(0).getMediaBox().getHeight(), 0.05f);
         }
-        verify(backgroundRemover).remove(any(), eq(new Color(0x25, 0x63, 0xEB)));
+        verify(backgroundRemover).remove(any(), eq(new Color(0x25, 0x63, 0xEB)), any());
+    }
+
+    @Test void oneClickJobReturnsRealStageUpdatesAndSeparateFinalAssets() throws Exception {
+        when(backgroundRemover.remove(any(), any(), any())).thenAnswer(invocation -> {
+            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = output.createGraphics();
+            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
+            finally { graphics.dispose(); }
+            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
+            return output;
+        });
+        String acceptedJson = mockMvc.perform(multipart("/api/v1/passport/auto-process/jobs")
+                        .file(pngPart("file", 1200, 1600))
+                        .file(jsonPart("request", "{\"quantity\":1,\"presetId\":\"35x45mm\"}")))
+                .andExpect(status().isAccepted())
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+                .andReturn().getResponse().getContentAsString();
+        String jobId = new ObjectMapper().readTree(acceptedJson).get("jobId").asText();
+        String statusJson = "";
+        for (int attempt = 0; attempt < 100; attempt++) {
+            statusJson = mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            if (new ObjectMapper().readTree(statusJson).get("status").asText().equals("COMPLETED")) break;
+            Thread.sleep(10);
+        }
+        assertEquals("COMPLETED", new ObjectMapper().readTree(statusJson).get("status").asText());
+        assertEquals(10, new ObjectMapper().readTree(statusJson).get("steps").size());
+        assertTrue(statusJson.contains("\"status\":\"COMPLETED\""));
+        mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId + "/result"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("name=\"pdf\"")));
+    }
+
+    @Test void manualCropJobSkipsDetectionAndContinuesThroughBackgroundAndA4() throws Exception {
+        when(backgroundRemover.remove(any(), any(), any())).thenAnswer(invocation -> {
+            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = output.createGraphics();
+            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
+            finally { graphics.dispose(); }
+            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
+            return output;
+        });
+        String accepted = mockMvc.perform(multipart("/api/v1/passport/auto-process/jobs")
+                        .file(pngPart("file", 1200, 1600))
+                        .file(jsonPart("request", "{\"mode\":\"MANUAL\",\"manualCrop\":{\"x\":250,\"y\":100,\"width\":700,\"height\":900},\"quantity\":1}")))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        String jobId = new ObjectMapper().readTree(accepted).get("jobId").asText();
+        String statusJson = "";
+        for (int attempt = 0; attempt < 100; attempt++) {
+            statusJson = mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            if (List.of("COMPLETED", "FAILED").contains(new ObjectMapper().readTree(statusJson).get("status").asText())) break;
+            Thread.sleep(10);
+        }
+        var status = new ObjectMapper().readTree(statusJson);
+        assertEquals("COMPLETED", status.get("status").asText());
+        assertEquals("SKIPPED", status.get("steps").get(2).get("status").asText());
+        assertEquals("COMPLETED", status.get("steps").get(4).get("status").asText());
+        assertEquals("COMPLETED", status.get("steps").get(8).get("status").asText());
+        verify(faceDetector, never()).detect(any());
     }
 
     @Test void originHostAndCrossSiteFetchAreRejected() throws Exception {
