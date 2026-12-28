@@ -6,7 +6,7 @@
 - Kept recoverable processing failures in the processing step with backend stage details, bounded connection/status retries, cancellation, retry, and advanced manual crop recovery.
 - Added oriented-source crop bounds to the job result manifest so the confirmed crop can be reopened accurately.
 - Aligned every A4 row and frontend preview to the configured fixed left margin, including incomplete final rows; verified exact coordinates for quantities 1 through 25.
-- Improved network error diagnostics and documented production settings and verification limits. Live Vercel UI remains stale until a hosting rebuild completes.
+- Improved network error diagnostics and documented production settings and verification limits. A post-push read-only check confirmed the updated Vercel bundle is live.
 
 ## Unreleased - Passport Photo Maker V2 automation
 

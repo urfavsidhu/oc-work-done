@@ -2,7 +2,7 @@
 
 **Current task:** Passport Photo workflow and A4 alignment correction, branch `fix/passport-workflow-a4-left-align`, based on `main` commit `0978b11`.
 
-**Release state:** The current Vercel bundle still serves the older `Add photo → Review crop → A4 preview` UI. The Render API currently responds successfully and reports the passport processor `AVAILABLE`. This correction has not yet been deployed.
+**Release state:** The correction is merged and pushed to `main`. A post-push read-only check confirmed Vercel serves the new upload/processing UI bundle. Render health and tool registry previously returned HTTP 200 and `AVAILABLE`; the backend rollout after this push was not separately rechecked.
 
 ## Current implementation
 
@@ -33,7 +33,7 @@
 
 ## Remaining blockers
 
-- Deploy the correction to Vercel/Render and verify the live bundle shows the three-stage workflow. The current Vercel bundle is stale even though its API base URL is correct.
+- Verify the deployed Render backend revision and run a successful portrait workflow in a browser. Vercel latest bundle was checked after push, but browser interaction was unavailable.
 - Verify a successful portrait job and result download with an approved, non-sensitive image, then test responsive layouts and print/cancel behavior in a real browser.
 - Build and run the Docker image; measure Linux ONNX memory and cold-start behavior.
 - Linux ONNX peak memory and latency remain unmeasured. Render Free is documented as 0.1 CPU / 512 MB; do not claim reliable inference until a real deployment measurement succeeds.

@@ -4,7 +4,7 @@
 
 OC Work Done is a local-first Java/Spring Boot and React/TypeScript productivity toolbox. Passport Photo Maker is its only implemented tool. Local mode is still the default. Cloud mode is an explicit profile with user consent before photo transmission.
 
-This correction is on `fix/passport-workflow-a4-left-align`, based on `main` commit `0978b11`. The deployed Vercel bundle was observed to contain the older stepper, while the live Render backend is reachable and its tool registry returns `AVAILABLE`.
+This correction is on `fix/passport-workflow-a4-left-align`, based on `main` commit `0978b11`. After the main push, a read-only check confirmed Vercel serves the new upload/processing bundle. Render was previously reachable and its tool registry returned `AVAILABLE`; the backend rollout after this push was not separately checked.
 
 ## Important current behavior
 
@@ -44,7 +44,7 @@ Docker build from `backend/`: `docker build -t oc-work-done-backend .`. Docker i
 
 ## Current blockers and next work
 
-1. Vercel still serves the older UI bundle; deploy the new main commit and verify the exact 3-stage upload flow is live. `VITE_API_BASE_URL` in the live JS is already `https://oc-work-done.onrender.com/api`.
+1. Verify the deployed Render backend revision and exercise the exact 3-stage upload flow in a browser. Vercel now serves the updated bundle; `VITE_API_BASE_URL` is `https://oc-work-done.onrender.com/api`.
 2. Run a positive portrait job, result retrieval, browser consent, responsive, download, and print/cancel E2E with an approved non-sensitive fixture.
 3. Build/test Docker and measure Linux ONNX memory/startup before making hosting reliability claims.
 4. Review public endpoint abuse protection and current model redistribution/data terms before release.
