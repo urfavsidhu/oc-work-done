@@ -1405,6 +1405,55 @@ button:disabled {
   overflow: hidden;
 }
 
+.privacy-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid #d4d4d4;
+  border-radius: 0.75rem;
+  background: #fafafa;
+  padding: 0.65rem 0.85rem;
+  color: #525252;
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+}
+
+.privacy-note .btn-quiet {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.75rem;
+}
+
+.consent-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: rgb(0 0 0 / 48%);
+  padding: 1rem;
+}
+
+.consent-dialog {
+  width: min(100%, 38rem);
+  max-height: min(90vh, 48rem);
+  overflow-y: auto;
+  border: 1px solid #d4d4d4;
+  border-radius: 1rem;
+  background: #fff;
+  padding: clamp(1.1rem, 4vw, 1.75rem);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 20%);
+}
+
+@media (max-width: 32rem) {
+  .privacy-note {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .processing-panel-heading {
   display: flex;
   align-items: center;

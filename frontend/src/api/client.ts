@@ -12,8 +12,10 @@ import type {
   ToolListResponse,
 } from './types';
 import { isLoopbackApiBaseUrl, resolveApiBaseUrl } from './baseUrl';
+import { hasCurrentRemotePhotoConsent, removeRemotePhotoConsent, saveRemotePhotoConsent } from './remotePhotoConsent';
 
-let cloudPhotoConsent = false;
+let cloudPhotoConsent = hasCurrentRemotePhotoConsent();
+let cloudPhotoConsentRevoked = false;
 
 export function getApiMode(): 'local' | 'cloud' | 'misconfigured' {
   try {
@@ -28,16 +30,20 @@ export function isCloudApiConfigured(): boolean {
   return getApiMode() === 'cloud';
 }
 
-export function grantCloudPhotoConsent(): void {
+export function grantCloudPhotoConsent(): boolean {
+  cloudPhotoConsentRevoked = false;
   cloudPhotoConsent = true;
+  return saveRemotePhotoConsent();
 }
 
-export function revokeCloudPhotoConsent(): void {
+export function revokeCloudPhotoConsent(): boolean {
   cloudPhotoConsent = false;
+  cloudPhotoConsentRevoked = true;
+  return removeRemotePhotoConsent();
 }
 
 export function hasCloudPhotoConsent(): boolean {
-  return cloudPhotoConsent;
+  return !cloudPhotoConsentRevoked && (cloudPhotoConsent || hasCurrentRemotePhotoConsent());
 }
 
 function assertPhotoConsent(): void {
@@ -81,7 +87,94 @@ export class ApiClientError extends Error {
   }
 }
 
-export type BackendConnectionState = 'CONNECTING' | 'CONNECTED' | 'FAILED';
+export type BackendConnectionState = 'CONNECTING' | 'WAITING' | 'CONNECTED' | 'FAILED';
+
+const HEALTH_CACHE_TTL_MS = 60_000;
+const HEALTH_ATTEMPT_TIMEOUT_MS = 25_000;
+const HEALTH_RETRY_DELAYS_MS = [0, 3_000, 8_000] as const;
+let backendReadyUntil = 0;
+let backendReadinessPromise: Promise<void> | null = null;
+let backendReadinessState: BackendConnectionState = 'CONNECTING';
+const backendReadinessListeners = new Set<(state: BackendConnectionState) => void>();
+
+function publishReadiness(state: BackendConnectionState): void {
+  backendReadinessState = state;
+  for (const listener of backendReadinessListeners) listener(state);
+}
+
+/** Warms the backend while the user reviews settings or selects a photo. Concurrent callers share one probe. */
+export function prepareBackend(onConnection?: (state: BackendConnectionState) => void, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new DOMException('Processing cancelled.', 'AbortError'));
+  if (onConnection) {
+    backendReadinessListeners.add(onConnection);
+    onConnection(Date.now() < backendReadyUntil ? 'CONNECTED' : backendReadinessState);
+  }
+  if (Date.now() < backendReadyUntil) {
+    publishReadiness('CONNECTED');
+    if (onConnection) backendReadinessListeners.delete(onConnection);
+    return Promise.resolve();
+  }
+  if (!backendReadinessPromise) {
+    backendReadinessPromise = probeBackendReadiness()
+      .then(() => { backendReadyUntil = Date.now() + HEALTH_CACHE_TTL_MS; })
+      .finally(() => { backendReadinessPromise = null; });
+  }
+  const sharedProbe = backendReadinessPromise;
+  return waitForReadiness(sharedProbe, signal).finally(() => {
+    if (onConnection) backendReadinessListeners.delete(onConnection);
+  });
+}
+
+function waitForReadiness(probe: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (!signal) return probe;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Processing cancelled.', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    probe.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+    if (signal.aborted) onAbort();
+  });
+}
+
+async function probeBackendReadiness(): Promise<void> {
+  let lastError: unknown;
+  for (let index = 0; index < HEALTH_RETRY_DELAYS_MS.length; index += 1) {
+    const delay = HEALTH_RETRY_DELAYS_MS[index];
+    if (delay > 0) {
+      publishReadiness('WAITING');
+      await waitForNextStatus(undefined, delay);
+    }
+    if (index > 0) publishReadiness('WAITING');
+    else publishReadiness('CONNECTING');
+    const attempt = createBoundedSignal(undefined, HEALTH_ATTEMPT_TIMEOUT_MS);
+    try {
+      await getHealth(attempt.signal);
+      publishReadiness('CONNECTED');
+      return;
+    } catch (error) {
+      lastError = attempt.timedOut()
+        ? new ApiClientError('The backend is still starting and did not answer this readiness check.', undefined, 'BACKEND_STARTING')
+        : error;
+      if (!isRetryableReadinessError(lastError)) break;
+    } finally {
+      attempt.dispose();
+    }
+  }
+  publishReadiness('FAILED');
+  throw readinessError(lastError);
+}
+
+function isRetryableReadinessError(error: unknown): boolean {
+  return !(error instanceof ApiClientError) || error.code === 'NETWORK_ERROR' ||
+    error.code === 'BACKEND_STARTING' || [502, 503, 504].includes(error.status ?? 0);
+}
+
+function readinessError(error: unknown): ApiClientError {
+  if (error instanceof ApiClientError && error.status !== undefined) return error;
+  if (error instanceof ApiClientError && error.code === 'BACKEND_STARTING') {
+    return new ApiClientError('Waiting for the processing server took too long. Please retry; your selected photo is still in this browser.', undefined, 'BACKEND_STARTING');
+  }
+  return new ApiClientError('Unable to connect to the processing server. Please retry; your selected photo is still in this browser.', undefined, 'NETWORK_ERROR');
+}
 
 function createBoundedSignal(parent: AbortSignal | undefined, timeoutMs: number) {
   const controller = new AbortController();
@@ -239,7 +332,7 @@ export async function autoProcessPhoto(
   onConnection?: (state: BackendConnectionState) => void,
 ): Promise<AutoProcessResult> {
   assertPhotoConsent();
-  await waitForBackend(signal, onConnection);
+  await prepareBackend(onConnection, signal);
   const form = new FormData();
   form.append('file', file);
   addJsonPart(form, options);
@@ -256,7 +349,8 @@ export async function autoProcessPhoto(
       onConnection?.('FAILED');
       throw new ApiClientError('The backend did not accept the job within 30 seconds. Your selected photo is still available; retry when the server is ready.', undefined, 'BACKEND_TIMEOUT');
     }
-    if (error instanceof ApiClientError && (error.code === 'NETWORK_ERROR' || (error.status ?? 0) >= 502)) onConnection?.('FAILED');
+    if (error instanceof ApiClientError && (error.code === 'NETWORK_ERROR' ||
+      (!error.code && [502, 503, 504].includes(error.status ?? 0)))) onConnection?.('FAILED');
     throw error;
   } finally {
     startRequest.dispose();
@@ -327,41 +421,6 @@ export async function autoProcessPhoto(
     }
     throw error;
   }
-}
-
-async function waitForBackend(
-  signal?: AbortSignal,
-  onConnection?: (state: BackendConnectionState) => void,
-): Promise<void> {
-  const delays = [0, 1_500, 3_000];
-  let lastError: unknown;
-  for (const delay of delays) {
-    if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
-    if (delay > 0) await waitForNextStatus(signal, delay);
-    onConnection?.('CONNECTING');
-    const attempt = createBoundedSignal(signal, 25_000);
-    try {
-      await getHealth(attempt.signal);
-      onConnection?.('CONNECTED');
-      return;
-    } catch (error) {
-      if (signal?.aborted) throw new DOMException('Processing cancelled.', 'AbortError');
-      lastError = attempt.timedOut()
-        ? new ApiClientError('The processing server did not become ready within 25 seconds.', undefined, 'BACKEND_STARTING')
-        : error;
-      const retryable = attempt.timedOut() || !(error instanceof ApiClientError) ||
-        error.code === 'NETWORK_ERROR' || [502, 503, 504].includes(error.status ?? 0);
-      if (!retryable) break;
-    } finally {
-      attempt.dispose();
-    }
-  }
-  onConnection?.('FAILED');
-  if (lastError instanceof ApiClientError && lastError.status !== undefined) throw lastError;
-  if (lastError instanceof ApiClientError && lastError.code === 'BACKEND_STARTING') {
-    throw new ApiClientError('The processing server is still starting or did not respond after bounded retries. Your selected photo is still available; retry in a moment.', undefined, 'BACKEND_STARTING');
-  }
-  throw new ApiClientError('The browser could not connect to the processing server after bounded retries. Your selected photo is still available; check CORS, TLS, DNS, or service status and retry.', undefined, 'NETWORK_ERROR');
 }
 
 function waitForNextStatus(signal?: AbortSignal, delayMs = 500): Promise<void> {

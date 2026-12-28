@@ -14,7 +14,7 @@ const STAGE_LABELS: Record<string, string> = {
   PREPARE_PREVIEW: 'Preparing final preview',
 };
 
-type ConnectionState = 'CONNECTING' | 'CONNECTED' | 'FAILED';
+type ConnectionState = 'CONNECTING' | 'WAITING' | 'CONNECTED' | 'FAILED';
 
 interface ProcessingPanelProps {
   fileName: string;
@@ -31,7 +31,7 @@ interface ProcessingPanelProps {
 }
 
 function statusForConnection(state: ConnectionState): ProcessingStepStatus['status'] {
-  if (state === 'CONNECTING') return 'RUNNING';
+  if (state === 'CONNECTING' || state === 'WAITING') return 'RUNNING';
   if (state === 'CONNECTED') return 'COMPLETED';
   return 'FAILED';
 }
@@ -67,7 +67,7 @@ export function ProcessingPanel({
     }),
   ];
   const confirmedStages = stages.filter((item) => item.status === 'COMPLETED').length;
-  const isWaitingForServer = connectionState === 'CONNECTING';
+  const isWaitingForServer = connectionState === 'CONNECTING' || connectionState === 'WAITING';
   const isActive = workflowState === 'CONNECTING' || workflowState === 'PROCESSING';
   const canAdjustCrop = [
     'NO_FACE_DETECTED', 'NO_FACE', 'MULTIPLE_FACES', 'MULTIPLE_FACES_REQUIRE_SELECTION',
@@ -84,7 +84,10 @@ export function ProcessingPanel({
         <div className="min-w-0 flex-1">
           <p className="eyebrow">Step 2 · Processing</p>
           <h2 id="processing-heading" className="mt-1 text-xl font-semibold text-neutral-900">
-            {isWaitingForServer ? 'Connecting to the processing server…' : 'Processing your photograph.'}
+            {connectionState === 'CONNECTING' && 'Connecting to the processing server…'}
+            {connectionState === 'WAITING' && 'Waiting for the server to become ready…'}
+            {connectionState === 'CONNECTED' && (error ? 'Processing needs your attention.' : 'Server connected. Processing your photograph…')}
+            {connectionState === 'FAILED' && 'Unable to connect. Please retry.'}
           </h2>
           <p className="mt-1 truncate text-sm text-neutral-600">{fileName}</p>
         </div>
@@ -107,7 +110,7 @@ export function ProcessingPanel({
           <li className={`processing-timeline-item processing-timeline-${item.status.toLowerCase()}`} key={item.code}>
             <StageMark status={item.status} />
             <span>{item.code === 'CONNECTING' ? 'Connecting to backend' : STAGE_LABELS[item.code] ?? item.code}</span>
-            {item.status === 'RUNNING' && <span className="processing-live-label">In progress</span>}
+            {item.status === 'RUNNING' && <span className="processing-live-label">{connectionState === 'WAITING' && item.code === 'CONNECTING' ? 'Waiting for server' : 'In progress'}</span>}
           </li>
         ))}
       </ol>

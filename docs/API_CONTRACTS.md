@@ -6,7 +6,7 @@ All app endpoints use `/api`. Passport Photo contracts are under `/api/v1/passpo
 
 - Local mode is the default. It binds to `127.0.0.1`, allows the exact `OC_WORK_DONE_DEV_ORIGIN` (default `http://localhost:5173`), checks loopback Host, and rejects `Sec-Fetch-Site: cross-site`.
 - Cloud mode is explicit. It binds to `0.0.0.0:${PORT:8080}` and requires exact comma-separated `OC_WORK_DONE_ALLOWED_ORIGINS` and `OC_WORK_DONE_ALLOWED_HOSTS`. Forwarded headers are not trusted. CORS has credentials disabled and allows GET/POST/DELETE/OPTIONS, `Accept` and `Content-Type`.
-- The frontend requires consent before sending a photo to a remote HTTPS URL. The backend is public and has no authentication; direct clients can still call it. CORS is not authentication.
+- The frontend requires a current, versioned informed consent before sending a photo to a remote HTTPS URL. The choice is stored in browser localStorage; only the policy version is saved, not photos. Consent is specific to remote photo processing, can be reviewed/revoked, and must be reaccepted after a material policy version change. The backend is public and has no authentication; direct clients can still call it. CORS is not authentication.
 - Local request limits: 20 MiB per file, 25 MiB per request, 8000 pixels per side and 40 million decoded pixels. Cloud: 8 MiB per file, 12 MiB per request, 4000 pixels per side and 8 million decoded pixels.
 - Cloud mode permits one concurrent Passport Photo POST per instance; busy requests receive `429 PROCESSING_CAPACITY_REACHED`. This is a concurrency bound, not a rate limiter.
 - Photos are not intentionally persisted by the application. Spring-managed multipart temporary files are request-scoped and cleaned after handling. All success image responses use `Cache-Control: no-store`.
@@ -89,7 +89,7 @@ Returns `409 PROCESSING_JOB_NOT_COMPLETE` until successful completion. Success i
 
 Requests cancellation and returns `204`. The worker stops at the next processing boundary; a native ONNX call may not be interruptible in the middle.
 
-The frontend first checks `GET /api/health` before sending an image. It retries startup/network and 502/503/504 failures at most twice after the first check, bounds each health check to 25 seconds, and bounds job creation to 30 seconds. It displays an indeterminate connection indicator while waiting and preserves the selected image if connection fails. This readiness probe does not check model health; `/api/tools` is the model-presence signal.
+The Passport Photo page starts one shared `GET /api/health` readiness probe on entry so the service can wake while the user reviews settings or selects a photo. The upload workflow reuses a successful probe for 60 seconds. The probe allows three attempts, each bounded to 25 seconds, with 3- and 8-second backoff delays; the maximum is about 86 seconds. The UI distinguishes initial connection, waiting for startup, connected, and failure. Job creation is separately bounded to 30 seconds, and its sanitized HTTP error is shown after a successful health check rather than leaving the connection stage active. Readiness does not check model validity; `/api/tools` reports file-presence availability only.
 
 Job IDs are 256-bit random bearer tokens. Keep them private. Upload bytes and results live only in bounded process memory; total retained result artifacts are capped at 40 MiB and completed/failed jobs expire after five minutes. No database or application-managed photo file is used. The job endpoints are process-local and require polling/result requests to reach the same backend instance.
 
@@ -109,4 +109,4 @@ Standard errors include `timestamp`, HTTP `status`, `code`, `title`, safe human-
 
 ## Verification limits
 
-MockMvc verifies API adaptation and cloud allowlist/preflight behavior. Actual YuNet/MODNet model tests use non-person synthetic inputs. No approved real portrait, browser remote-consent E2E, container smoke, or live Render/Vercel request has been verified yet. See [Test Report](TEST_REPORT.md) and [Deployment](DEPLOYMENT.md).
+MockMvc verifies API adaptation and cloud allowlist/preflight behavior. Actual local YuNet/MODNet tests and the live Render job smoke use non-person synthetic inputs. No approved real portrait, browser remote-consent E2E, or container smoke has been verified. Live health, tools, CORS, and synthetic job responses are recorded in [Test Report](TEST_REPORT.md). See [Deployment](DEPLOYMENT.md) for the remaining hosting checks.

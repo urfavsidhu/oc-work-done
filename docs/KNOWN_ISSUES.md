@@ -3,13 +3,13 @@
 ## Deployment
 
 - Docker is not installed in the current Windows environment. The model-including multi-stage image and cloud profile have not been built or started in a container.
-- On 2026-12-28 the public Render backend returned 200 for health and tool-list requests, and the registry reported `AVAILABLE`. The public Vercel bundle still contained the previous “Review crop” stepper and required Generate button; deploy the corrected main branch before expecting the new UI in production.
+- On 2026-12-28 Render health and tool-list returned 200 and the registry reported `AVAILABLE`. A synthetic job returned 202 and real YuNet ended with `NO_FACE_DETECTED`; this did not verify successful framing or background removal. Render logs and the deployed image revision are not accessible from this environment.
 - Free Render is 0.1 CPU / 512 MB RAM and spins down. Linux ONNX peak-native memory, cold start, and full image pipeline were not measured there. Do not advertise that plan as reliably supporting inference.
 - Public API has exact Host/Origin checks and one in-flight image request per instance, but no authentication, user-level rate limit, or per-session request capability. Direct clients can call it.
 
 ## Photos and models
 
-- Dockerfile now defaults `INCLUDE_LOCAL_MODELS=true`; a Render rebuild is required before production can use the models. Provisioning downloads pinned YuNet and MODNet files at image-build time and validates SHA-256. Container and Render resource use have not been measured.
+- The live registry currently reports `AVAILABLE` and the synthetic production request executed YuNet. Dockerfile defaults `INCLUDE_LOCAL_MODELS=true` and verifies model hashes at image build. The deployed image revision, MODNet inference, container runtime, and Render resource use are unverified.
 - Upstream declares YuNet MIT and MODNet Apache-2.0. This project has not independently resolved training-data provenance or obtained legal review for redistribution.
 - The registry checks model file presence. Invalid files can still fail checksum/metadata checks during processing.
 - No approved portrait fixture was supplied. Positive real-portrait detection, face framing (full-body, edge, multiple-person cases), and hair/shoulder matting quality remain unverified.
@@ -23,7 +23,7 @@
 
 ## Frontend and print
 
-- Frontend tests are Node-level rather than browser E2E. The updated automatic upload, per-photo cloud consent, cold-start retry UI, responsive layouts, download and print lifecycle still need browser verification.
+- Frontend tests are Node-level rather than browser E2E. Versioned consent persistence/revocation and request gating have unit coverage, but the consent dialog, automatic upload, cold-start UI, responsive layouts, download and print lifecycle still need browser verification.
 - `afterprint` listener code is type-safe and the production build passes, but print/cancel lifecycle has not been verified in Chrome/Edge or an operating system dialog.
 - Printed output depends on the user choosing A4 and actual size / 100%; no physical printer validation was performed.
 

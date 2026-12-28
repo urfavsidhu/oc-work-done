@@ -1,5 +1,24 @@
 # Test and Verification Report
 
+## Automatic upload processing and backend readiness fix (2026-12-28)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| CONN-01 | Production health endpoint answers from the configured API base | `GET https://oc-work-done.onrender.com/api/health` returned HTTP 200 and `{"status":"ok"}` | PASS | Live read-only curl. This is application health, not model validity. |
+| CONN-02 | Production tool registry and models are available | `GET /api/tools` returned HTTP 200 and Passport Photo Maker `AVAILABLE` | PASS | Registry checks configured model-file presence only. |
+| CONN-03 | Vercel origin can call health and preflight the job endpoint | Cross-origin health returned 200 with exact `Access-Control-Allow-Origin`; `OPTIONS /api/v1/passport/auto-process/jobs` returned 200 with exact origin and POST allowed | PASS | No CORS or endpoint-prefix failure reproduced. Browser DevTools were unavailable. |
+| CONN-04 | Production job endpoint accepts an image and runs real face detection | Generated synthetic non-person PNG: POST returned 202; polling returned HTTP 200 `FAILED/NO_FACE_DETECTED`; validation/orientation/detection completed, framing failed, later stages skipped | PASS | Confirms job creation and YuNet execution. It is not a real portrait or successful image pipeline. No result endpoint was expected after the face failure. |
+| CONSENT-01 | Consent persists for a policy version, can be revoked, and expires on version change | Unit tests cover current/old version, storage/revoke, and unavailable browser storage | PASS | 3 consent tests. The UI uses a separate explicit remote-photo-processing checkbox, not general privacy-policy acceptance. |
+| READY-01 | Page starts a single shared health probe, reuses success, and retries with a finite bound | Implemented page-entry readiness, 60-second success cache, three 25-second attempts and 3/8-second backoff | PASS (source/build) | Maximum configured wait is about 86 seconds. Actual cold-start duration was not measured; current live endpoint was responding. |
+| FRONT-01 | Frontend quality checks pass | ESLint, strict TypeScript check, 25 Node tests, and Vite production build passed | PASS | No browser E2E runner/host was available. |
+| BACK-01 | Java regression suite passes | `mvnw clean verify`: 63 tests, 0 failures, 0 errors, 2 skipped | PASS | Java 25. No Java source changed in this task; includes the existing A4 left-alignment verification. |
+| AI-01 | Deployed face and background models are functionally verified in the Linux container | Live YuNet executed on a synthetic image. Local Windows YuNet and MODNet tests passed 4/4; MODNet synthetic inference was 900 ms first / 381 ms repeated, with JVM-used memory 20 MiB. Production MODNet, Linux native memory, container contents/runtime, and real portrait output remain unverified | BLOCKED | `AVAILABLE` means both files are present. Render logs and Docker are unavailable, and no approved portrait fixture was supplied. The JVM-used number is not native peak-memory measurement. |
+| BROWSER-01 | Consent modal, persistence across browser restart, automatic upload, cold-start states, download and print work end to end | Not run | NOT RUN | Browser automation host unavailable. Unit tests are not a substitute for UI E2E. |
+
+**Root-cause evidence:** The exact user-reported failure is not currently reproducible from the available network path: health is HTTP 200, model registry is HTTP 200/`AVAILABLE`, cross-origin health succeeds, preflight succeeds, and job creation returns 202. Therefore no failing endpoint or HTTP error can honestly be assigned as the incident's exact production cause. Two confirmed frontend defects were corrected: the page did not begin readiness probing until upload processing started, and `acceptFile` revoked cloud consent on every photo selection, causing the repeated confirmation. The processing view now receives a finite readiness result, transitions on successful health, and shows a sanitized actual job response error rather than staying on “Connecting.”
+
+**Unverified infrastructure:** Render startup logs/dashboard, deployed container revision, model inference memory, actual cold-start timing, Linux ONNX libraries, and the MODNet path could not be inspected from this workspace. The repo Dockerfile provisions checksum-pinned models and `libgomp1`, but Docker is unavailable locally. No Render/Vercel environment variable change was indicated by the successful API base and CORS checks.
+
 ## Passport Photo workflow and A4 alignment correction (2026-12-28)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

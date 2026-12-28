@@ -104,7 +104,7 @@ Offline operation must remain possible in local mode after dependencies, runtime
 
 ## 7. Initial Passport Photo Maker Requirements
 
-One-click photo processing starts after successful local validation (and, in cloud mode, explicit per-photo consent), reports backend-owned stage states, and must not simulate successful stages. Job state may remain only in bounded process memory with random bearer identifiers and an explicit short expiry. Avoid database or permanent photo storage.
+One-click photo processing starts after successful local validation and, in cloud mode, a valid versioned informed consent for remote photograph processing. Ask for this consent during first use and again after a material policy change; save only the consent version locally, never the photograph. Users must be able to review and revoke consent. Reports use backend-owned stage states and must not simulate successful stages. Job state may remain only in bounded process memory with random bearer identifiers and an explicit short expiry. Avoid database or permanent photo storage.
 
 The first module must eventually support:
 
@@ -123,7 +123,7 @@ The first module must eventually support:
 - A4 sheet composition and preview.
 - Five photos per row by default.
 - Configurable spacing and margins.
-- Horizontally centered rows.
+- A4 rows start from the configured fixed left margin; incomplete rows are not centered.
 - Placement near the top of the sheet.
 
 The A4 PDF print action opens the browser print dialog. Never print silently or claim that an output meets every authority's requirements. Direct printer integration remains out of scope.

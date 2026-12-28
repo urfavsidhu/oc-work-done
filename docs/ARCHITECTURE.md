@@ -11,7 +11,7 @@ OC Work Done is a Java-centered modular monolith with a React/TypeScript fronten
 React / TypeScript
   ├─ Dashboard and typed tool registry
   ├─ Local API or explicitly configured HTTPS cloud API
-  └─ Per-page consent gate before sending a photo remotely
+  └─ Versioned, persistent cloud-photo consent gate before sending a photo remotely
           │ REST / JSON and bounded multipart image bytes
           ▼
 Spring Boot REST adapter
@@ -49,7 +49,7 @@ Local mode stays loopback-only and checks exact origin, Host, and browser fetch 
 
 The backend Docker build context is `backend/`. Its multi-stage Java 25 image runs headless and as a non-root user, reads the runtime `PORT`, and uses a conservative heap ceiling. The image build provisions checksum-pinned models by default; set `INCLUDE_LOCAL_MODELS=false` for an intentionally model-free build. The Java application never downloads models at request time. Render's live service must rebuild from this branch before it can use the models.
 
-Vercel serves the static Vite build; it never handles image requests through a Vercel function. Browser requests go to the configured HTTPS Render API after consent. See [Deployment](DEPLOYMENT.md) for exact configuration and known hosting constraints.
+Vercel serves the static Vite build; it never handles image requests through a Vercel function. On the Passport Photo page, the frontend starts a shared health readiness probe before upload, then reuses a successful result for 60 seconds. It uses at most three 25-second health attempts with 3- and 8-second backoff delays. Browser photo requests go to the configured HTTPS Render API only after the current versioned remote-photo consent is present. See [Deployment](DEPLOYMENT.md) for exact configuration and known hosting constraints.
 
 ## Decisions
 
@@ -58,6 +58,6 @@ Vercel serves the static Vite build; it never handles image requests through a V
 - ONNX Runtime Java for local YuNet and MODNet inference; inference itself never downloads models.
 - No database or persistent photo store.
 - Crop/layout measurements use millimeters; raster positions convert absolute millimeter positions to pixels with the documented rounding policy to avoid accumulated spacing error.
-- Local mode remains the default; cloud mode requires explicit deployment configuration and informed per-page consent before image transmission.
+- Local mode remains the default; cloud mode requires explicit deployment configuration and current informed consent for remote photo processing before image transmission.
 
 See [ADRs](adr/) for alternatives and consequences. See [Privacy and Security](PRIVACY_AND_SECURITY.md) for the photo handling disclosure.

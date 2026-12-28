@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - Automatic upload processing and backend readiness
+
+- Added a first-use, versioned cloud-photo consent dialog with local consent-version storage, review/revoke controls, and renewal after policy version changes. Photo data is not stored in localStorage; consent no longer resets per photo.
+- Added a shared Passport Photo page-entry health probe. Upload processing reuses readiness for 60 seconds, uses bounded 25-second probes with 3/8-second backoff, distinguishes startup waits from failures, and surfaces job-creation errors after a healthy probe.
+- Kept the existing three-stage workflow, backend-owned processing timeline, manual crop path, A4 left alignment, and existing output controls.
+
 ## Unreleased - Passport Photo workflow and A4 alignment correction
 
 - Simplified the primary Passport Photo journey to Upload Photo, Processing, and Final Result; local valid uploads now start processing automatically, while configured cloud processing waits for per-photo consent.

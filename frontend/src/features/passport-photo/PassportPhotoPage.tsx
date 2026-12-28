@@ -9,10 +9,12 @@ import {
   grantCloudPhotoConsent,
   hasCloudPhotoConsent,
   isCloudApiConfigured,
+  prepareBackend,
   removePhotoBackground,
   revokeCloudPhotoConsent,
   type BackendConnectionState,
 } from '../../api/client';
+import { hasCurrentRemotePhotoConsent } from '../../api/remotePhotoConsent';
 import type {
   AutoProcessJobStatus,
   FaceDetectionResponse,
@@ -21,6 +23,7 @@ import type {
   PhotoPreset,
 } from '../../api/types';
 import { CropEditor } from './CropEditor';
+import { CloudProcessingConsentDialog } from './CloudProcessingConsentDialog';
 import { ProcessingPanel } from './ProcessingPanel';
 import {
   areImageDimensionsSupported,
@@ -101,11 +104,6 @@ function warningText(code: string): string {
 function apiMessage(error: unknown): string {
   if (!(error instanceof ApiClientError)) return 'The image could not be processed. Try again.';
   if (error.code && WARNING_LABELS[error.code]) return WARNING_LABELS[error.code];
-  if (error.status === 403)
-    return 'The API rejected this page origin. Check the configured development or production origin.';
-  if (error.status === 413) return 'The upload is larger than the configured backend allows.';
-  if (error.status === 422)
-    return 'The request cannot fit the selected layout. Review the settings below.';
   return error.message;
 }
 
@@ -166,7 +164,10 @@ export function PassportPhotoPage() {
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
   const [quantity, setQuantity] = useState(25);
   const [layoutWarning, setLayoutWarning] = useState('');
-  const [cloudConsentVersion, setCloudConsentVersion] = useState(0);
+  const [cloudConsentGranted, setCloudConsentGranted] = useState(isCloudApiConfigured() && hasCloudPhotoConsent());
+  const [cloudConsentPersisted, setCloudConsentPersisted] = useState(isCloudApiConfigured() && hasCurrentRemotePhotoConsent());
+  const [cloudConsentStorageWarning, setCloudConsentStorageWarning] = useState('');
+  const [cloudConsentDialogOpen, setCloudConsentDialogOpen] = useState(isCloudApiConfigured() && !hasCloudPhotoConsent());
   const inputRef = useRef<HTMLInputElement>(null);
   const layoutController = useRef<AbortController | null>(null);
   const backgroundController = useRef<AbortController | null>(null);
@@ -176,21 +177,20 @@ export function PassportPhotoPage() {
   const step = workflowStep(workflowState);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getPresets(controller.signal)
-      .then((presets) => {
-        setPresets(presets);
-        const defaultPreset = presets.find((item) => item.id === DEFAULT_PRESET.id);
-        if (defaultPreset) setPreset(defaultPreset);
-      })
-      .catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === 'AbortError')) {
-          setPresetError(
-            'The backend preset list could not be loaded. The documented 35 × 45 mm default is shown.',
-          );
-        }
-      });
-    return () => controller.abort();
+    let active = true;
+    void prepareBackend((state) => {
+      if (active) setConnectionState(state);
+    }).then(() => getPresets().then((availablePresets) => {
+      if (!active) return;
+      setPresets(availablePresets);
+      const defaultPreset = availablePresets.find((item) => item.id === DEFAULT_PRESET.id);
+      if (defaultPreset) setPreset(defaultPreset);
+    }).catch(() => {
+      if (active) setPresetError('The backend preset list could not be loaded. The documented 35 × 45 mm default is shown.');
+    })).catch(() => {
+      // The upload remains available; readiness feedback is shown near the upload control.
+    });
+    return () => { active = false; };
   }, []);
 
   useEffect(
@@ -276,7 +276,6 @@ export function PassportPhotoPage() {
 
   async function acceptFile(nextFile: File | undefined) {
     if (!nextFile) return;
-    revokeCloudPhotoConsent();
     invalidateDerivedState();
     const version = requestVersion.current;
     setWorkflowState('VALIDATING');
@@ -321,6 +320,7 @@ export function PassportPhotoPage() {
         setProcessingError('The API address is not configured correctly. Set VITE_API_BASE_URL to the local API for development or the HTTPS Render API for production. The photo has not been sent.');
         setWorkflowState('FAILED');
       } else if (!isCloudApiConfigured() || hasCloudPhotoConsent()) {
+        setCloudConsentGranted(isCloudApiConfigured());
         void startAutomaticProcessing('AUTO', nextFile, null);
       }
     } catch {
@@ -424,7 +424,6 @@ export function PassportPhotoPage() {
   }
 
   function clearImage() {
-    revokeCloudPhotoConsent();
     invalidateDerivedState();
     setFile(null);
     setSourceUrl('');
@@ -433,6 +432,28 @@ export function PassportPhotoPage() {
     setCrop(null);
     setFileError('');
     if (inputRef.current) inputRef.current.value = '';
+  }
+
+  function acceptRemoteProcessingConsent() {
+    const persisted = grantCloudPhotoConsent();
+    setCloudConsentPersisted(persisted);
+    setCloudConsentStorageWarning(persisted ? '' : 'Browser storage is unavailable. This consent will last only for this tab.');
+    setCloudConsentGranted(true);
+    setCloudConsentDialogOpen(false);
+    if (file && workflowState === 'IDLE') void startAutomaticProcessing('AUTO');
+  }
+
+  function revokeRemoteProcessingConsent() {
+    const removed = revokeCloudPhotoConsent();
+    setCloudConsentGranted(false);
+    setCloudConsentPersisted(false);
+    setCloudConsentStorageWarning(removed ? '' : 'Browser storage could not confirm removal. Remote processing is blocked in this tab; check browser storage before using this browser again.');
+    setCloudConsentDialogOpen(false);
+    autoController.current?.abort();
+    setProcessingError('Remote photo consent was revoked. No additional photo request will be started.');
+    setProcessingErrorCode('CONSENT_REVOKED');
+    setBusy(null);
+    if (file) setWorkflowState('IDLE');
   }
 
   function chooseReplacement() {
@@ -631,6 +652,23 @@ export function PassportPhotoPage() {
         ))}
       </ol>
 
+      {isCloudApiConfigured() && (
+        <div className="privacy-note" role="status">
+          <p>
+            Remote processing sends your selected photograph to the configured HTTPS backend.{' '}
+            {cloudConsentGranted && cloudConsentPersisted
+              ? 'Consent is saved in this browser for the current policy version.'
+              : cloudConsentGranted
+                  ? 'Consent is active in this tab; browser storage was unavailable.'
+                : 'Consent is required before a photograph is sent.'}
+              {cloudConsentStorageWarning && <span className="block">{cloudConsentStorageWarning}</span>}
+          </p>
+          <button className="btn-quiet" onClick={() => setCloudConsentDialogOpen(true)} type="button">
+            {cloudConsentGranted ? 'Review or revoke consent' : 'Review privacy details'}
+          </button>
+        </div>
+      )}
+
       {presetError && (
         <p className="panel-soft p-3 text-sm text-amber-900" role="status">
           {presetError}
@@ -693,13 +731,14 @@ export function PassportPhotoPage() {
         {workflowState === 'VALIDATING' && (
           <p className="mt-4 text-sm text-neutral-600" role="status">Validating photograph and normalizing its orientation…</p>
         )}
+        <p className="mt-3 text-sm text-neutral-600" role="status" aria-live="polite">
+          {connectionState === 'CONNECTING' && 'Connecting to the processing server…'}
+          {connectionState === 'WAITING' && 'Waiting for the server to become ready…'}
+          {connectionState === 'CONNECTED' && 'Server connected and ready.'}
+          {connectionState === 'FAILED' && 'Unable to connect. Please retry.'}
+        </p>
         {!file ? (
           <>
-            {apiMode === 'cloud' && (
-              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-                Cloud mode is configured. Your photo stays in this browser until you explicitly confirm sending it to the remote backend. Do not continue if you want local-only processing.
-              </p>
-            )}
             {apiMode === 'misconfigured' && (
               <p className="mt-4 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm leading-6 text-rose-950" role="alert">
                 The API address is missing or invalid. Set `VITE_API_BASE_URL` to a loopback API for local development or the Render HTTPS API for production. No photo will be sent until this is fixed.
@@ -770,7 +809,7 @@ export function PassportPhotoPage() {
                 </p>
                 <p className="rounded-lg border border-neutral-300 bg-neutral-100 p-3 text-xs leading-5 text-neutral-600">
                   Image orientation is normalized before crop coordinates are sent. {isCloudApiConfigured()
-                    ? 'After consent, the photo is processed by the configured remote backend and is not intentionally persisted by the application.'
+                    ? 'With current consent, the photo is processed by the configured remote backend and is not intentionally persisted by the application.'
                     : 'Your original file is not saved by the app.'}
                 </p>
               </div>
@@ -793,17 +832,6 @@ export function PassportPhotoPage() {
                 />
               </div>
             </div>
-          </div>
-        )}
-        {file && isCloudApiConfigured() && !hasCloudPhotoConsent() && (
-          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" key={cloudConsentVersion}>
-            <h3 className="font-semibold">Confirm remote photo processing</h3>
-            <p className="mt-1 leading-6">This image will be sent over HTTPS to the configured Render backend for detection and processing. The service does not intentionally save photos, but request processing and temporary memory are remote. Continue only if you consent.</p>
-            <button className="btn-primary mt-3" disabled={busy !== null} onClick={() => {
-              grantCloudPhotoConsent();
-              setCloudConsentVersion((value) => value + 1);
-              void startAutomaticProcessing(manualEditing ? 'MANUAL' : 'AUTO');
-            }} type="button">I consent and {manualEditing ? 'continue with manual crop' : 'process this photo'}</button>
           </div>
         )}
         {fileError && (
@@ -1285,6 +1313,13 @@ export function PassportPhotoPage() {
           ? 'Cloud processing sends photos to the configured backend after consent. Review framing and background edges before downloading.'
           : 'Photos stay on this device. Review the crop and background edges before downloading.'}
       </p>
+      <CloudProcessingConsentDialog
+        hasConsent={cloudConsentGranted}
+        onAccept={acceptRemoteProcessingConsent}
+        onClose={() => setCloudConsentDialogOpen(false)}
+        onRevoke={revokeRemoteProcessingConsent}
+        open={cloudConsentDialogOpen}
+      />
     </section>
   );
 }

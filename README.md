@@ -74,7 +74,7 @@ Generate full-resolution and preview A4 sheets with synthetic illustrated portra
 
 ## Passport Photo workflow
 
-The user selects a JPEG/PNG, reviews settings, then starts one-click processing. The progress view polls real backend stage states instead of fabricating completion. With an HTTPS cloud API configured, no photo is sent until explicit consent. YuNet detection, crop framing, MODNet background composition, A4 sheet, and PDF output require both checksum-pinned model files. Job results are retained only in bounded process memory for at most five minutes, not stored on disk. See [Frontend documentation](frontend/README.md), [API Contracts](docs/API_CONTRACTS.md), and [Deployment](docs/DEPLOYMENT.md).
+After settings are selected, a valid JPEG/PNG automatically starts processing. The progress view polls real backend stage states instead of fabricating completion. With an HTTPS cloud API configured, a first-use, versioned consent authorizes remote photo processing; it can be reviewed or revoked, and only its policy version is stored in localStorage. YuNet detection, crop framing, MODNet background composition, A4 sheet, and PDF output require both checksum-pinned model files. Job results are retained only in bounded process memory for at most five minutes, not stored on disk. See [Frontend documentation](frontend/README.md), [API Contracts](docs/API_CONTRACTS.md), and [Deployment](docs/DEPLOYMENT.md).
 
 ## Scope and privacy
 
