@@ -1,5 +1,19 @@
 # API Contracts
 
+## Smart validation and straightening updates (2026-12-29)
+
+Automatic crop and one-click job failures use stable codes in both `code` and `status` fields. New/clarified codes are:
+
+- `INSUFFICIENT_FRAMING`: the requested crop cannot include the detected face and required headroom within source bounds.
+- `LOW_LANDMARK_CONFIDENCE`: both eye landmarks cannot be validated as a plausible eye pair.
+- `EXCESSIVE_HEAD_TILT`: the measured in-plane roll exceeds the configured correction range or post-correction verification fails.
+- `MULTIPLE_FACES_DETECTED`: automatic mode needs an explicit selected face index.
+- `LOW_IMAGE_RESOLUTION`: source dimensions cannot supply the configured output pixels.
+
+The one-click job's `steps` list includes `ANALYZE_HEAD_ORIENTATION` and `STRAIGHTEN_PHOTO`. These statuses are written by the backend; a skipped straightening stage means no correction was attempted. The UI hides that skipped correction row while retaining analysis.
+
+The eye-landmark estimator measures in-plane roll only. It does not infer yaw, pitch, or whether a portrait meets an issuing authority's pose rules. The configured model's real-image roll accuracy is not verified; see [Test Report](TEST_REPORT.md) and [Known Issues](KNOWN_ISSUES.md).
+
 ## Modes and security
 
 All app endpoints use `/api`. Passport Photo contracts are under `/api/v1/passport`.

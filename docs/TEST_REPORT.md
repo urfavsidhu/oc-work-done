@@ -1,5 +1,19 @@
 # Test and Verification Report
 
+## Smart photo validation and automatic straightening (2026-12-29)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| SMART-CROP-01 | Crop calculation keeps ratio and does not clip a face at image edges | Deterministic boundary cases cover left/right clamping and reject insufficient top framing; low-resolution and preset cases pass | PASS | Synthetic face boxes; does not establish visual portrait quality. |
+| SMART-ROLL-01 | Roll analyzer classifies tolerances and rejects missing or implausible eye landmarks | Unit tests cover within-tolerance, moderate, evaluation, excessive, low-confidence, invalid, and missing-landmark states | PASS | Synthetic landmark coordinates only. |
+| SMART-ROTATE-01 | Expanded rotation preserves the complete source bounds | Rotation geometry and invalid-input unit tests pass | PASS | Raster geometry, not face model quality. |
+| SMART-API-01 | Backend exposes stable failure codes and actual orientation-stage states | `mvnw test`: 76 tests, 0 failures, 0 errors, 3 optional model tests skipped | PASS | Java 25. Includes Spring integration tests with deterministic detector fixtures. |
+| SMART-YUNET-01 | YuNet recognizes the real portrait and estimates a generated 20° image rotation sufficiently to correct it | YuNet detected the fixture and returned both eye landmarks, but estimated -2.88° on source and 1.10° after 20° rotation. The correction assertion failed | FAIL | Local Windows, installed YuNet model, one public-domain archival portrait. Demonstrates a material model/landmark limitation; do not claim real-photo straightening success. |
+| SMART-FE-01 | Frontend lint, typecheck, tests, and production build pass | 30/30 Node tests passed; ESLint, TypeScript, and Vite build passed | PASS | Build completed. |
+| SMART-E2E-01 | Upload-to-result remains intact and the error screen gives an appropriate next step without blind retry | Playwright printed `ok 1` for both the existing mocked upload-to-result flow and the new straightening-failure screen | PASS | Both browser tests passed. The Vite child stayed alive after both green results and the runner was interrupted during cleanup. |
+
+Fixture provenance and checksum are in `test-fixtures/README.md`. The real-model failure is intentionally preserved as a finding and should be resolved before describing straightening as verified.
+
 ## Passport Photo Maker V3 processing and output improvements (2026-12-28)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

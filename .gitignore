@@ -40,6 +40,8 @@ __pycache__/
 *.png
 *.webp
 *.heic
+# Approved public-domain test fixture; provenance and checksum are documented.
+!test-fixtures/straightening/public-domain-frontal-portrait.jpg
 uploads/
 output/
 

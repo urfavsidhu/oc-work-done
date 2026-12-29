@@ -1,5 +1,13 @@
 # Passport Photo Processing
 
+## Crop boundary validation and head roll
+
+The automatic crop is still derived from detected face size and framing policy; the bounding box is not the final crop. Desired crop coordinates are clamped to source boundaries only if the full face remains inside and at least 10% of crop height remains above the face. Otherwise the result is `INSUFFICIENT_FRAMING` and the caller must choose another image or use manual framing. Crop geometry remains independent of detector implementation.
+
+After a confident, unambiguous face selection, the current straightening path estimates in-plane roll from YuNet's two named eye landmarks. Roll up to 3 degrees is accepted without correction; 3 to 15 degrees is eligible for correction; 15 to 30 degrees is evaluated by the same correction/verification path; above 30 degrees is rejected. Correction rotates the full normalized image into a white expanded canvas with bicubic interpolation, maps the selected face into the new raster, runs YuNet again, and accepts only a verified residual at or below 3 degrees. Temporary rasters are flushed when no longer needed.
+
+This is not a validated head-pose estimator. It does not infer yaw or pitch, landmark confidence is approximated from face confidence and landmark geometry because YuNet provides no per-landmark confidence, and a fresh detector pass can fail on expanded borders. Real-model verification on one public-domain portrait found that a generated 20-degree rotation changed the model's measured eye-line from -2.88 to 1.10 degrees, so the detector treated that rotated sample as already straight. Automatic straightening must be considered unverified pending diagnosis and broader licensed portrait tests. See [TEST_REPORT.md](TEST_REPORT.md).
+
 ## Current implementation status
 
 The current Passport Photo module includes validated image loading and orientation normalization, Java YuNet detection, face-aware crop geometry, manual crop recovery, MODNet alpha matting, Java A4 rendering/PDF generation, and a React three-step workflow. The page receives a temporary transparent foreground from the backend and handles later color/layout changes in browser memory. This document records the implementation and evidence; it does not claim authority-specific passport compliance.

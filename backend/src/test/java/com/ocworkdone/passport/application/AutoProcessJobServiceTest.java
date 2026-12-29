@@ -36,7 +36,7 @@ class AutoProcessJobServiceTest {
         var status = waitForTerminal(id);
 
         assertEquals("COMPLETED", status.status());
-        assertEquals(10, status.steps().size());
+        assertEquals(12, status.steps().size());
         assertTrue(status.steps().stream().allMatch(step -> step.status().equals("COMPLETED")));
         assertTrue(jobs.result(id).successful());
     }
@@ -59,8 +59,9 @@ class AutoProcessJobServiceTest {
 
         assertEquals("FAILED", status.status());
         assertEquals("NO_FACE_DETECTED", status.failure().code());
-        assertEquals("FAILED", status.steps().get(3).status());
-        assertTrue(status.steps().subList(4, 10).stream().allMatch(step -> step.status().equals("SKIPPED")));
+        assertEquals("FAILED", status.steps().stream().filter(step -> step.code().equals("CALCULATE_FRAMING")).findFirst().orElseThrow().status());
+        assertTrue(status.steps().stream().filter(step -> List.of("CROP_PHOTO", "REMOVE_BACKGROUND", "APPLY_BACKGROUND_COLOR", "RENDER_PHOTO", "ARRANGE_A4", "PREPARE_PREVIEW").contains(step.code()))
+                .allMatch(step -> step.status().equals("SKIPPED")));
     }
 
     @Test void boundsProcessingToOneActiveJobAndSupportsCancellation() throws Exception {

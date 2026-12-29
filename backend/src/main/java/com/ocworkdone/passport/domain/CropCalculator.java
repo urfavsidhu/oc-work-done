@@ -19,6 +19,8 @@ public final class CropCalculator {
         FaceDetection face = detection.faces().get(index); CropRectangle box = face.bounds();
         if (!box.fitsWithin(sourceWidth, sourceHeight)) return failure(CropStatus.INVALID_CROP_REGION, ProcessingWarning.INVALID_CROP_REGION);
         if (face.confidence() < framing.minimumConfidence()) return failure(CropStatus.LOW_CONFIDENCE, ProcessingWarning.LOW_DETECTION_CONFIDENCE, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
+        if (sourceWidth < preset.outputWidthPixels() || sourceHeight < preset.outputHeightPixels())
+            return failure(CropStatus.INSUFFICIENT_SOURCE_RESOLUTION, ProcessingWarning.INSUFFICIENT_SOURCE_RESOLUTION, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
         if (box.height() < framing.minimumFacePixels()) return failure(CropStatus.FACE_TOO_SMALL, ProcessingWarning.FACE_TOO_SMALL, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
         double aspect = preset.targetAspectRatio();
         int cropHeight = Math.max((int)Math.ceil(box.height()/framing.faceHeightFraction()), Math.max(preset.outputHeightPixels(), framing.minimumCropHeight()));
@@ -26,16 +28,18 @@ public final class CropCalculator {
         if (cropWidth < framing.minimumCropWidth() || cropHeight < framing.minimumCropHeight()
                 || cropWidth < preset.outputWidthPixels() || cropHeight < preset.outputHeightPixels())
             return failure(CropStatus.INSUFFICIENT_SOURCE_RESOLUTION, ProcessingWarning.INSUFFICIENT_SOURCE_RESOLUTION, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
+        if (cropWidth > sourceWidth || cropHeight > sourceHeight)
+            return failure(CropStatus.INSUFFICIENT_FRAMING, ProcessingWarning.INSUFFICIENT_FRAMING, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
         double centerX = box.x() + box.width()/2.0;
-        int x = (int)Math.round(centerX - cropWidth/2.0);
-        int y = (int)Math.floor(box.y() - cropHeight*framing.headroomFraction());
-        if (x < 0 || y < 0 || x + cropWidth > sourceWidth || y + cropHeight > sourceHeight) {
-            return failure(CropStatus.FACE_NEAR_IMAGE_BOUNDARY, ProcessingWarning.FACE_NEAR_IMAGE_BOUNDARY, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
-        }
-        int marginX = Math.min(x, sourceWidth - (x+cropWidth));
-        int marginY = Math.min(y, sourceHeight - (y+cropHeight));
-        if (marginX < sourceWidth*framing.edgeMarginFraction() || marginY < sourceHeight*framing.edgeMarginFraction())
-            return failure(CropStatus.FACE_NEAR_IMAGE_BOUNDARY, ProcessingWarning.FACE_NEAR_IMAGE_BOUNDARY, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
+        int desiredX = (int)Math.round(centerX - cropWidth/2.0);
+        int desiredY = (int)Math.floor(box.y() - cropHeight*framing.headroomFraction());
+        int x = Math.max(0, Math.min(sourceWidth - cropWidth, desiredX));
+        int y = Math.max(0, Math.min(sourceHeight - cropHeight, desiredY));
+        if (box.x() < x || box.y() < y || box.right() > x + cropWidth || box.bottom() > y + cropHeight)
+            return failure(CropStatus.INSUFFICIENT_FRAMING, ProcessingWarning.INSUFFICIENT_FRAMING, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
+        double actualHeadroom = box.y() - y;
+        if (actualHeadroom < cropHeight * framing.minimumHeadroomFraction())
+            return failure(CropStatus.INSUFFICIENT_FRAMING, ProcessingWarning.INSUFFICIENT_FRAMING, ProcessingWarning.MANUAL_ADJUSTMENT_REQUIRED);
         return new CropResult(CropStatus.SUCCESS, new CropRectangle(x,y,cropWidth,cropHeight), List.of());
     }
 

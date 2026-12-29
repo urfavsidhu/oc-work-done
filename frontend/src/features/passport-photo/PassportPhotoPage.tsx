@@ -73,6 +73,11 @@ const WARNING_LABELS: Record<string, string> = {
     'The face is too small for a reliable automatic crop. Use a closer, higher-resolution image.',
   INSUFFICIENT_SOURCE_RESOLUTION: 'This image is too small for the selected 300 DPI photo preset.',
   FACE_NEAR_IMAGE_BOUNDARY: 'The face is too close to the image edge for the requested framing.',
+  INSUFFICIENT_FRAMING: 'There is not enough room around the head and shoulders for this photo size. Choose a wider portrait, or adjust the crop manually.',
+  LOW_LANDMARK_CONFIDENCE: 'The eyes could not be located reliably. Choose a clear, front-facing portrait or adjust the crop manually.',
+  EXCESSIVE_HEAD_TILT: 'The head is tilted too far for reliable automatic straightening. Choose another upright portrait.',
+  UNSUITABLE_HEAD_POSE: 'Choose a clear, front-facing portrait with the head upright.',
+  LOW_IMAGE_RESOLUTION: 'This image does not have enough pixels for the selected passport photo size.',
   INVALID_CROP_REGION: 'The crop is outside the image or does not match the photo ratio.',
   ASPECT_RATIO_MISMATCH: 'The crop must keep the selected photo aspect ratio.',
   PHOTO_CAPACITY_EXCEEDED:
@@ -111,6 +116,7 @@ function errorDetections(error: unknown): FaceDetectionResponse | null {
   if (!(error instanceof ApiClientError) || !error.details || !('detections' in error.details))
     return null;
   const status = error.details.status;
+  if (!['NO_FACE', 'NO_FACE_DETECTED', 'LOW_CONFIDENCE', 'DETECTED', 'MULTIPLE_FACES', 'MULTIPLE_FACES_DETECTED'].includes(status)) return null;
   return {
     status: status === 'NO_FACE' || status === 'NO_FACE_DETECTED'
       ? 'NO_FACE'

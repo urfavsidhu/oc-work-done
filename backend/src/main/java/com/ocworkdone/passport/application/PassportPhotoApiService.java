@@ -37,11 +37,13 @@ public class PassportPhotoApiService {
     private final A4LayoutCalculator layoutCalculator;
     private final A4Renderer renderer;
     private final BackgroundRemover backgroundRemover;
+    private final FaceStraightener faceStraightener;
 
     public PassportPhotoApiService(ImageLoader imageLoader, PhotoCropService cropService,
-                                   A4LayoutCalculator layoutCalculator, A4Renderer renderer, BackgroundRemover backgroundRemover) {
+                                   A4LayoutCalculator layoutCalculator, A4Renderer renderer,
+                                   BackgroundRemover backgroundRemover, FaceStraightener faceStraightener) {
         this.imageLoader=imageLoader; this.cropService=cropService; this.layoutCalculator=layoutCalculator; this.renderer=renderer;
-        this.backgroundRemover=backgroundRemover;
+        this.backgroundRemover=backgroundRemover; this.faceStraightener=faceStraightener;
     }
 
     public PresetListResponse presets() {
@@ -66,6 +68,7 @@ public class PassportPhotoApiService {
         if (request.mode()==CropMode.MANUAL && request.selectedFaceIndex()!=null)
             throw badRequest("UNEXPECTED_FACE_SELECTION","selectedFaceIndex is only valid for AUTO mode.");
         LoadedImage loaded=load(file);
+        BufferedImage workingImage = loaded.image();
         try {
             FaceDetectionResult detections=null;
             CropResult result;
@@ -74,18 +77,32 @@ public class PassportPhotoApiService {
                 CropRectangle crop=new CropRectangle(coordinates.x(),coordinates.y(),coordinates.width(),coordinates.height());
                 result=cropService.validateManualCrop(loaded,crop,preset);
             } else {
-                detections=cropService.detectFaces(loaded);
-                result=cropService.calculateCrop(loaded,detections,preset,request.selectedFaceIndex());
+                detections=cropService.detectFaces(workingImage);
+                FaceStraightener.StraighteningResult straightened = faceStraightener.straighten(
+                        workingImage, detections, request.selectedFaceIndex());
+                if (straightened.failureCode() != null) {
+                    return new CropOutcome(null, failure(straightened.failureCode(), straightened.failureCode(),
+                            warningsFor(straightened.failureCode()), detections.faces()));
+                }
+                if (straightened.rotated()) workingImage = straightened.image();
+                detections=straightened.detections();
+                result=cropService.calculateCrop(workingImage,detections,preset,straightened.selectedFaceIndex());
             }
-            if (!result.successful()) return new CropOutcome(null,new CropFailureResponse(result.status().name(),failureMessage(result.status()),
-                    result.status().name(),warningCodes(result.warnings()),detections==null?List.of():faceDtos(detections.faces())));
-            BufferedImage output=cropService.render(loaded.image(),result.crop(),preset);
+            if (!result.successful()) {
+                String code = validationCode(result.status());
+                return new CropOutcome(null, failure(code, code, warningCodes(result.warnings()),
+                        detections==null?List.of():detections.faces()));
+            }
+            BufferedImage output=cropService.render(workingImage,result.crop(),preset);
             try {
                 ByteArrayOutputStream bytes=new ByteArrayOutputStream(); cropService.writeJpeg(output,bytes);
                 return new CropOutcome(bytes.toByteArray(),null);
             } catch(IOException exception) { throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,"IMAGE_ENCODING_FAILED","The cropped image could not be encoded."); }
             finally { output.flush(); }
-        } finally { loaded.image().flush(); }
+        } finally {
+            if (workingImage != loaded.image()) workingImage.flush();
+            loaded.image().flush();
+        }
     }
 
     public LayoutOutcome layout(List<MultipartFile> files, LayoutRequest request) {
@@ -188,17 +205,64 @@ public class PassportPhotoApiService {
         int sheetHeight;
         CropRectangle finalCrop;
         int quantity = options.effectiveQuantity();
+        BufferedImage workingImage = loaded.image();
         try {
             FaceDetectionResult detections = null;
+            Integer selectedFaceIndex = options.selectedFaceIndex();
             CropResult calculated;
             if (options.effectiveMode() == CropMode.AUTO) {
                 observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.RUNNING, null);
                 detections = cropService.detectFaces(loaded);
                 observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.COMPLETED, null);
+                boolean canAnalyze = !detections.faces().isEmpty()
+                        && detections.status() != FaceDetectionStatus.LOW_CONFIDENCE
+                        && (detections.status() != FaceDetectionStatus.MULTIPLE_FACES || selectedFaceIndex != null);
+                if (canAnalyze) {
+                    observer.update(ProcessingStage.ANALYZE_HEAD_ORIENTATION, ProcessingStepState.RUNNING, null);
+                    observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.PENDING, null);
+                    boolean[] alignmentStarted = {false};
+                    FaceStraightener.StraighteningResult straightened = faceStraightener.straighten(
+                            workingImage, detections, selectedFaceIndex, event -> {
+                                if (event.type() == FaceStraightener.StraighteningEvent.Type.ORIENTATION_ANALYZED) {
+                                    boolean invalidLandmarks = event.estimate().status() == RollEstimate.Status.NO_LANDMARKS
+                                            || event.estimate().status() == RollEstimate.Status.LOW_LANDMARK_CONFIDENCE
+                                            || event.estimate().status() == RollEstimate.Status.LOW_FACE_CONFIDENCE;
+                                    String orientationError = event.estimate().status() == RollEstimate.Status.LOW_FACE_CONFIDENCE
+                                            ? "LOW_DETECTION_CONFIDENCE" : "LOW_LANDMARK_CONFIDENCE";
+                                    observer.update(ProcessingStage.ANALYZE_HEAD_ORIENTATION,
+                                            invalidLandmarks ? ProcessingStepState.FAILED : ProcessingStepState.COMPLETED,
+                                            invalidLandmarks ? orientationError : null);
+                                    if (event.estimate().status() == RollEstimate.Status.WITHIN_TOLERANCE) {
+                                        observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.SKIPPED, null);
+                                    }
+                                } else {
+                                    alignmentStarted[0] = true;
+                                    observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.RUNNING, null);
+                                }
+                            });
+                    if (straightened.failureCode() != null) {
+                        if (alignmentStarted[0]) {
+                            observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.FAILED, straightened.failureCode());
+                        }
+                        return new AutoProcessOutcome(failure(straightened.failureCode(), straightened.failureCode(),
+                                warningsFor(straightened.failureCode()), detections.faces()));
+                    }
+                    if (straightened.rotated()) {
+                        workingImage = straightened.image();
+                        detections = straightened.detections();
+                        selectedFaceIndex = straightened.selectedFaceIndex();
+                        observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.COMPLETED, null);
+                    }
+                } else {
+                    observer.update(ProcessingStage.ANALYZE_HEAD_ORIENTATION, ProcessingStepState.SKIPPED, null);
+                    observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.SKIPPED, null);
+                }
                 observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.RUNNING, null);
-                calculated = cropService.calculateCrop(loaded, detections, preset, options.selectedFaceIndex());
+                calculated = cropService.calculateCrop(workingImage, detections, preset, selectedFaceIndex);
             } else {
                 observer.update(ProcessingStage.DETECT_FACE, ProcessingStepState.SKIPPED, null);
+                observer.update(ProcessingStage.ANALYZE_HEAD_ORIENTATION, ProcessingStepState.SKIPPED, null);
+                observer.update(ProcessingStage.STRAIGHTEN_PHOTO, ProcessingStepState.SKIPPED, null);
                 observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.RUNNING, null);
                 ManualCropRequest coordinates = options.manualCrop();
                 calculated = cropService.validateManualCrop(loaded,
@@ -206,15 +270,16 @@ public class PassportPhotoApiService {
             }
             if (!calculated.successful()) {
                 observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.FAILED, calculated.status().name());
-                CropFailureResponse failure = new CropFailureResponse(calculated.status().name(), failureMessage(calculated.status()),
-                        calculated.status().name(), warningCodes(calculated.warnings()), detections == null ? List.of() : faceDtos(detections.faces()));
+                String failureCode = validationCode(calculated.status());
+                CropFailureResponse failure = failure(failureCode, failureCode,
+                        warningCodes(calculated.warnings()), detections == null ? List.of() : detections.faces());
                 return new AutoProcessOutcome(null, null, null, null, null, failure);
             }
             observer.update(ProcessingStage.CALCULATE_FRAMING, ProcessingStepState.COMPLETED, null);
             finalCrop = calculated.crop();
 
             observer.update(ProcessingStage.CROP_PHOTO, ProcessingStepState.RUNNING, null);
-            BufferedImage cropImage = cropService.render(loaded.image(), calculated.crop(), preset);
+            BufferedImage cropImage = cropService.render(workingImage, calculated.crop(), preset);
             try {
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
                 cropService.writeJpeg(cropImage, output);
@@ -266,7 +331,10 @@ public class PassportPhotoApiService {
             observer.update(ProcessingStage.PREPARE_PREVIEW, ProcessingStepState.RUNNING, null);
             pdf = createA4Pdf(sheetPng);
             observer.update(ProcessingStage.PREPARE_PREVIEW, ProcessingStepState.COMPLETED, null);
-        } finally { loaded.image().flush(); }
+        } finally {
+            if (workingImage != loaded.image()) workingImage.flush();
+            loaded.image().flush();
+        }
         return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", preset.outputWidthPixels(),
                 preset.outputHeightPixels(), sheetWidth, sheetHeight, quantity,
                 new com.ocworkdone.passport.api.CropBoundsResponse(finalCrop.x(), finalCrop.y(), finalCrop.width(), finalCrop.height()),
@@ -342,16 +410,48 @@ public class PassportPhotoApiService {
                 face.confidence(),face.landmarks().stream().map(point->new FaceLandmarkDto(point.name(),point.x(),point.y())).toList())).toList();
     }
     private static List<String> warningCodes(List<ProcessingWarning> warnings) { return warnings.stream().map(Enum::name).toList(); }
+    private static CropFailureResponse failure(String code, String status, List<String> warnings, List<FaceDetection> faces) {
+        return new CropFailureResponse(code, failureMessage(code), status, warnings, faceDtos(faces));
+    }
+    private static List<String> warningsFor(String code) {
+        return switch (code) {
+            case "EXCESSIVE_HEAD_TILT" -> List.of("EXCESSIVE_HEAD_TILT");
+            case "UNSUITABLE_HEAD_POSE" -> List.of("UNSUITABLE_HEAD_POSE");
+            case "LOW_LANDMARK_CONFIDENCE" -> List.of("LOW_LANDMARK_CONFIDENCE", "MANUAL_ADJUSTMENT_REQUIRED");
+            case "LOW_DETECTION_CONFIDENCE" -> List.of("LOW_DETECTION_CONFIDENCE", "MANUAL_ADJUSTMENT_REQUIRED");
+            case "INSUFFICIENT_FRAMING" -> List.of("INSUFFICIENT_FRAMING", "MANUAL_ADJUSTMENT_REQUIRED");
+            case "LOW_IMAGE_RESOLUTION" -> List.of("INSUFFICIENT_SOURCE_RESOLUTION", "MANUAL_ADJUSTMENT_REQUIRED");
+            case "MULTIPLE_FACES_DETECTED" -> List.of("MULTIPLE_FACES_REQUIRE_SELECTION", "MANUAL_ADJUSTMENT_REQUIRED");
+            case "NO_FACE_DETECTED" -> List.of("MANUAL_ADJUSTMENT_REQUIRED");
+            default -> List.of("INVALID_CROP_REGION", "MANUAL_ADJUSTMENT_REQUIRED");
+        };
+    }
+    private static String validationCode(CropStatus status) {
+        return switch (status) {
+            case MULTIPLE_FACES -> "MULTIPLE_FACES_DETECTED";
+            case INSUFFICIENT_SOURCE_RESOLUTION -> "LOW_IMAGE_RESOLUTION";
+            case FACE_NEAR_IMAGE_BOUNDARY, INSUFFICIENT_FRAMING -> "INSUFFICIENT_FRAMING";
+            case LOW_CONFIDENCE -> "LOW_DETECTION_CONFIDENCE";
+            default -> status.name();
+        };
+    }
     private static String failureMessage(CropStatus status) {
-        return switch(status) {
-            case NO_FACE_DETECTED -> "No face was detected; provide a manual crop.";
-            case MULTIPLE_FACES -> "Select the intended face or provide a manual crop.";
-            case LOW_CONFIDENCE -> "Face detection confidence is too low; provide a manual crop.";
-            case FACE_TOO_SMALL -> "The detected face is too small for a reliable automatic crop.";
-            case INSUFFICIENT_SOURCE_RESOLUTION -> "The image does not contain enough source pixels for this preset.";
-            case FACE_NEAR_IMAGE_BOUNDARY -> "The face is too close to an image boundary for the requested framing.";
-            case INVALID_CROP_REGION -> "The crop coordinates or detected crop region are invalid.";
-            case SUCCESS -> "The crop completed.";
+        return failureMessage(validationCode(status));
+    }
+    private static String failureMessage(String code) {
+        return switch (code) {
+            case "NO_FACE_DETECTED" -> "No face was detected. Upload a clear portrait or adjust the crop manually.";
+            case "MULTIPLE_FACES_DETECTED" -> "Several faces were found. Select the intended person or upload a photo with one person.";
+            case "LOW_DETECTION_CONFIDENCE" -> "Face detection is uncertain. Upload a clearer, front-facing photo or adjust the crop manually.";
+            case "LOW_LANDMARK_CONFIDENCE" -> "The eye landmarks could not be validated reliably. Upload a clear, front-facing photo or adjust the crop manually.";
+            case "EXCESSIVE_HEAD_TILT" -> "Your photograph could not be aligned correctly. Please upload a clear, front-facing photograph with your head upright and fully visible.";
+            case "UNSUITABLE_HEAD_POSE" -> "Upload a clear, front-facing photograph with your head upright and fully visible.";
+            case "INSUFFICIENT_FRAMING" -> "Upload a photograph with more space around your head and shoulders.";
+            case "LOW_IMAGE_RESOLUTION" -> "The image resolution is too low for the selected passport photo size. Upload a larger image.";
+            case "FACE_TOO_SMALL" -> "The face is too small for reliable framing. Upload a closer portrait with more space around the head and shoulders.";
+            case "INVALID_CROP_REGION" -> "The crop coordinates or detected crop region are invalid.";
+            case "SUCCESS" -> "The crop completed.";
+            default -> "The photograph could not be framed reliably. Choose another photograph or adjust the crop manually.";
         };
     }
 

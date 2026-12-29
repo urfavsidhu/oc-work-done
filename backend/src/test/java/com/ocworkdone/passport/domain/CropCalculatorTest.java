@@ -9,7 +9,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class CropCalculatorTest {
     private final CropCalculator calculator = new CropCalculator(CropFraming.defaults());
     private final PhotoPreset preset = PhotoPreset.defaultPassport();
-    private FaceDetection face(int x,int y,int w,int h,double confidence) { return new FaceDetection(new CropRectangle(x,y,w,h),confidence,List.of()); }
+    private FaceDetection face(int x,int y,int w,int h,double confidence) {
+        return new FaceDetection(new CropRectangle(x,y,w,h),confidence,List.of(
+                new FaceLandmark("rightEye",x+w*.25,y+h*.35), new FaceLandmark("leftEye",x+w*.75,y+h*.35)));
+    }
     private FaceDetectionResult one(FaceDetection f) { return new FaceDetectionResult(FaceDetectionStatus.DETECTED,List.of(f)); }
 
     @Test void defaultPresetRoundsToSpecifiedPixels() { assertEquals(413,preset.outputWidthPixels()); assertEquals(531,preset.outputHeightPixels()); assertEquals(7.0/9.0,preset.targetAspectRatio(),1e-9); }
@@ -38,9 +41,20 @@ class CropCalculatorTest {
             assertTrue(r.successful(),java.util.Arrays.toString(dims));
         }
     }
-    @Test void reportsEachNearBoundaryInsteadOfClipping() {
-        int[][] boxes={{10,500,140,180},{1000,500,140,180},{500,10,140,180},{500,1350,140,180}};
-        for(int[] b:boxes) assertEquals(CropStatus.FACE_NEAR_IMAGE_BOUNDARY,calculator.calculate(1200,1600,one(face(b[0],b[1],b[2],b[3],.98)),preset,null).status());
+    @Test void repositionsSideAndBottomCropsWithoutClippingButRejectsLostHeadroom() {
+        CropResult left = calculator.calculate(1200, 1600, one(face(10,500,140,180,.98)), preset, null);
+        CropResult right = calculator.calculate(1200, 1600, one(face(1000,500,140,180,.98)), preset, null);
+        CropResult top = calculator.calculate(1200, 1600, one(face(500,10,140,180,.98)), preset, null);
+        CropResult bottom = calculator.calculate(1200, 1600, one(face(500,1350,140,180,.98)), preset, null);
+        assertTrue(left.successful()); assertEquals(0, left.crop().x());
+        assertTrue(right.successful()); assertTrue(right.crop().right() <= 1200);
+        assertEquals(CropStatus.INSUFFICIENT_FRAMING, top.status());
+        assertTrue(bottom.successful()); assertTrue(bottom.crop().bottom() <= 1600);
+    }
+
+    @Test void reportsLowResolutionSeparatelyFromInsufficientFraming() {
+        assertEquals(CropStatus.INSUFFICIENT_SOURCE_RESOLUTION,
+                calculator.calculate(400, 900, one(face(130, 150, 140, 180, .98)), preset, null).status());
     }
     @Test void explicitFailureStatesRequireManualCropOrFaceSelection() {
         assertEquals(CropStatus.NO_FACE_DETECTED,calculator.calculate(1200,1600,new FaceDetectionResult(FaceDetectionStatus.NO_FACE,List.of()),preset,null).status());

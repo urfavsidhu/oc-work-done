@@ -20,8 +20,12 @@ public final class PhotoCropService {
         return calculateCrop(image, detectFaces(image), preset, selectedFaceIndex);
     }
     public FaceDetectionResult detectFaces(LoadedImage image) { return detector.detect(image.image()); }
+    public FaceDetectionResult detectFaces(BufferedImage image) { return detector.detect(image); }
     public CropResult calculateCrop(LoadedImage image, FaceDetectionResult detection, PhotoPreset preset, Integer selectedFaceIndex) {
         return calculator.calculate(image.image().getWidth(),image.image().getHeight(),detection,preset,selectedFaceIndex);
+    }
+    public CropResult calculateCrop(BufferedImage image, FaceDetectionResult detection, PhotoPreset preset, Integer selectedFaceIndex) {
+        return calculator.calculate(image.getWidth(), image.getHeight(), detection, preset, selectedFaceIndex);
     }
     public CropResult validateManualCrop(LoadedImage image, CropRectangle crop, PhotoPreset preset) {
         return calculator.validateManual(crop,image.image().getWidth(),image.image().getHeight(),preset);
