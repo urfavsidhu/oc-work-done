@@ -5,6 +5,8 @@ const STAGE_LABELS: Record<string, string> = {
   VALIDATE_UPLOAD: 'Validating photograph',
   NORMALIZE_ORIENTATION: 'Normalizing image orientation',
   DETECT_FACE: 'Detecting face position',
+  ANALYZE_HEAD_ORIENTATION: 'Checking head alignment',
+  STRAIGHTEN_PHOTO: 'Straightening photograph',
   CALCULATE_FRAMING: 'Calculating passport photo framing',
   CROP_PHOTO: 'Cropping photograph',
   REMOVE_BACKGROUND: 'Removing original background',
@@ -44,6 +46,20 @@ function StageMark({ status }: { status: ProcessingStepStatus['status'] }) {
   );
 }
 
+function PhotoFramingGuide({ tilted }: { tilted: boolean }) {
+  return (
+    <div className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-4" aria-label={tilted ? 'Illustration of an upright portrait' : 'Illustration of portrait framing'}>
+      <svg aria-hidden="true" className="mx-auto h-28 w-full max-w-xs" viewBox="0 0 260 112" fill="none">
+        <rect x="2" y="2" width="256" height="108" rx="12" fill="white" stroke="#d4d4d4" />
+        <rect x="90" y="10" width="80" height="92" rx="5" stroke="#2563eb" strokeWidth="2" strokeDasharray="5 4" />
+        {tilted ? <g transform="rotate(-9 130 50)"><ellipse cx="130" cy="43" rx="20" ry="25" fill="#e5e5e5" stroke="#404040" strokeWidth="2" /><path d="M97 98c4-21 17-31 33-31s29 10 33 31" fill="#e5e5e5" stroke="#404040" strokeWidth="2" /></g> : <><ellipse cx="130" cy="43" rx="20" ry="25" fill="#e5e5e5" stroke="#404040" strokeWidth="2" /><path d="M97 98c4-21 17-31 33-31s29 10 33 31" fill="#e5e5e5" stroke="#404040" strokeWidth="2" /></>}
+        <path d="M112 42h8m20 0h8" stroke="#404040" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <p className="mt-2 text-center text-xs text-neutral-600">Keep the full head, chin, and shoulders inside the photo area.</p>
+    </div>
+  );
+}
+
 export function ProcessingPanel({
   fileName,
   thumbnailUrl,
@@ -66,14 +82,27 @@ export function ProcessingPanel({
       errorCode: null,
     }),
   ];
-  const confirmedStages = stages.filter((item) => item.status === 'COMPLETED').length;
+  const visibleStages = stages.filter((item) => item.code !== 'STRAIGHTEN_PHOTO' || !['PENDING', 'SKIPPED'].includes(item.status));
+  const confirmedStages = visibleStages.filter((item) => item.status === 'COMPLETED').length;
   const isWaitingForServer = connectionState === 'CONNECTING' || connectionState === 'WAITING';
   const isActive = workflowState === 'CONNECTING' || workflowState === 'PROCESSING';
   const canAdjustCrop = [
     'NO_FACE_DETECTED', 'NO_FACE', 'MULTIPLE_FACES', 'MULTIPLE_FACES_REQUIRE_SELECTION',
     'LOW_DETECTION_CONFIDENCE', 'MODEL_UNAVAILABLE', 'FACE_TOO_SMALL',
-    'INSUFFICIENT_SOURCE_RESOLUTION', 'FACE_NEAR_IMAGE_BOUNDARY', 'INVALID_CROP_REGION',
+    'INSUFFICIENT_SOURCE_RESOLUTION', 'LOW_IMAGE_RESOLUTION', 'FACE_NEAR_IMAGE_BOUNDARY',
+    'INSUFFICIENT_FRAMING', 'LOW_LANDMARK_CONFIDENCE', 'INVALID_CROP_REGION',
   ].includes(errorCode);
+  const isConnectionFailure = connectionState === 'FAILED';
+  const isTiltFailure = errorCode === 'EXCESSIVE_HEAD_TILT' || errorCode === 'UNSUITABLE_HEAD_POSE';
+  const isFramingFailure = ['INSUFFICIENT_FRAMING', 'FACE_NEAR_IMAGE_BOUNDARY', 'LOW_LANDMARK_CONFIDENCE'].includes(errorCode);
+  const isDeterministicPhotoFailure = isTiltFailure || isFramingFailure || ['NO_FACE_DETECTED', 'MULTIPLE_FACES_DETECTED', 'LOW_IMAGE_RESOLUTION', 'LOW_DETECTION_CONFIDENCE', 'FACE_TOO_SMALL'].includes(errorCode);
+  const errorTitle = isConnectionFailure ? 'The local processing service is unavailable'
+    : isTiltFailure ? 'This portrait could not be straightened'
+      : isFramingFailure ? 'The portrait needs more room'
+        : errorCode === 'NO_FACE_DETECTED' ? 'We could not find a face'
+          : errorCode === 'MULTIPLE_FACES_DETECTED' ? 'More than one face was found'
+            : errorCode === 'LOW_IMAGE_RESOLUTION' ? 'This image is too small'
+              : 'The photo could not be processed';
 
   return (
     <section aria-labelledby="processing-heading" className="panel workspace-card processing-panel" aria-live="polite">
@@ -86,7 +115,7 @@ export function ProcessingPanel({
           <h2 id="processing-heading" className="mt-1 text-xl font-semibold text-neutral-900">
             {connectionState === 'CONNECTING' && 'Connecting to the processing server…'}
             {connectionState === 'WAITING' && 'Waiting for the server to become ready…'}
-            {connectionState === 'CONNECTED' && (error ? 'Processing needs your attention.' : 'Server connected. Processing your photograph…')}
+            {connectionState === 'CONNECTED' && (error ? errorTitle : 'Server connected. Processing your photograph…')}
             {connectionState === 'FAILED' && 'Unable to connect. Please retry.'}
           </h2>
           <p className="mt-1 truncate text-sm text-neutral-600">{fileName}</p>
@@ -106,7 +135,7 @@ export function ProcessingPanel({
       )}
 
       <ol aria-label="Photograph processing stages" className="processing-timeline">
-        {stages.map((item) => (
+        {visibleStages.map((item) => (
           <li className={`processing-timeline-item processing-timeline-${item.status.toLowerCase()}`} key={item.code}>
             <StageMark status={item.status} />
             <span>{item.code === 'CONNECTING' ? 'Connecting to backend' : STAGE_LABELS[item.code] ?? item.code}</span>
@@ -117,8 +146,10 @@ export function ProcessingPanel({
 
       {error && (
         <div className="processing-error" role="alert">
-          <p className="font-semibold">{connectionState === 'FAILED' ? 'Connection needs attention' : 'Processing needs your attention'}</p>
+          <p className="font-semibold">{errorTitle}</p>
           <p className="mt-1 leading-6">{error}</p>
+          {isTiltFailure && <PhotoFramingGuide tilted />}
+          {isFramingFailure && <PhotoFramingGuide tilted={false} />}
         </div>
       )}
 
@@ -128,8 +159,8 @@ export function ProcessingPanel({
         ) : (
           <>
             {canAdjustCrop && <button className="btn-secondary" onClick={onManualCrop} type="button">Adjust crop manually</button>}
-            <button className="btn-primary" onClick={onRetry} type="button">Retry processing</button>
-            <button className="btn-quiet" onClick={onStartOver} type="button">Choose another photo</button>
+            {!isDeterministicPhotoFailure && <button className="btn-primary" onClick={onRetry} type="button">Retry processing</button>}
+            <button className={isDeterministicPhotoFailure ? 'btn-primary' : 'btn-quiet'} onClick={onStartOver} type="button">Choose another photo</button>
           </>
         )}
       </div>

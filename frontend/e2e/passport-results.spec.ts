@@ -207,3 +207,37 @@ test('automatic workflow renders local background and A4 changes without more pr
   expect(resultReads).toBe(1);
   expect(forbiddenProcessingCalls).toBe(0);
 });
+
+test('straightening failure shows a clear recovery screen and avoids blind retry', async ({ page }) => {
+  await page.route('http://127.0.0.1:18080/api/**', async (route: Route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/health')) return route.fulfill({ json: { status: 'ok' } });
+    if (path.endsWith('/tools')) return route.fulfill({ json: { tools: [] } });
+    if (path.endsWith('/presets')) return route.fulfill({ json: { presets: [] } });
+    if (path.endsWith('/auto-process/jobs') && route.request().method() === 'POST')
+      return route.fulfill({ status: 202, json: { jobId: 'tilt-job' } });
+    if (path.endsWith('/tilt-job')) return route.fulfill({ json: {
+      jobId: 'tilt-job', status: 'FAILED', steps: [
+        { code: 'VALIDATE_UPLOAD', status: 'COMPLETED', errorCode: null },
+        { code: 'DETECT_FACE', status: 'COMPLETED', errorCode: null },
+        { code: 'ANALYZE_HEAD_ORIENTATION', status: 'COMPLETED', errorCode: null },
+        { code: 'STRAIGHTEN_PHOTO', status: 'FAILED', errorCode: 'EXCESSIVE_HEAD_TILT' },
+      ], errorCode: 'EXCESSIVE_HEAD_TILT', message: 'Alignment failed.', failure: {
+        code: 'EXCESSIVE_HEAD_TILT',
+        message: 'The head tilt is outside the automatic correction range.',
+        status: 'EXCESSIVE_HEAD_TILT',
+        warnings: ['EXCESSIVE_HEAD_TILT'],
+        detections: [],
+      },
+    } });
+    return route.fulfill({ status: 404, json: { detail: 'Unexpected test request' } });
+  });
+  await page.goto('/');
+  await page.getByLabel('Open Passport Photo Maker workspace').first().click();
+  await page.getByLabel('Choose a JPEG or PNG portrait').setInputFiles({
+    name: 'portrait.png', mimeType: 'image/png', buffer: transparentPng,
+  });
+  await expect(page.getByRole('heading', { name: 'This portrait could not be straightened' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Choose another photo' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry processing' })).toHaveCount(0);
+});

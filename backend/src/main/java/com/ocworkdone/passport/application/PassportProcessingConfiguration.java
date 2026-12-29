@@ -3,7 +3,10 @@ package com.ocworkdone.passport.application;
 import com.ocworkdone.passport.domain.CropCalculator;
 import com.ocworkdone.passport.domain.CropFraming;
 import com.ocworkdone.passport.face.FaceDetector;
+import com.ocworkdone.passport.face.FaceRollAnalyzer;
+import com.ocworkdone.passport.face.HeadStraighteningPolicy;
 import com.ocworkdone.passport.face.YuNetFaceDetector;
+import com.ocworkdone.passport.image.ExpandedImageRotator;
 import com.ocworkdone.passport.image.ImageLimits;
 import com.ocworkdone.passport.image.ImageLoader;
 import com.ocworkdone.passport.layout.A4LayoutCalculator;
@@ -24,6 +27,18 @@ public class PassportProcessingConfiguration {
         return new ImageLoader(new ImageLimits(maximumEncodedBytes, maximumWidth, maximumHeight, maximumPixels));
     }
     @Bean CropCalculator cropCalculator() { return new CropCalculator(CropFraming.defaults()); }
+    @Bean HeadStraighteningPolicy headStraighteningPolicy(
+            @Value("${oc-work-done.passport.straightening.no-correction-degrees:3.0}") double noCorrectionDegrees,
+            @Value("${oc-work-done.passport.straightening.normal-limit-degrees:15.0}") double normalLimitDegrees,
+            @Value("${oc-work-done.passport.straightening.evaluation-limit-degrees:30.0}") double evaluationLimitDegrees,
+            @Value("${oc-work-done.passport.straightening.minimum-face-confidence:0.75}") double minimumFaceConfidence) {
+        return new HeadStraighteningPolicy(noCorrectionDegrees, normalLimitDegrees, evaluationLimitDegrees, minimumFaceConfidence);
+    }
+    @Bean FaceRollAnalyzer faceRollAnalyzer(HeadStraighteningPolicy policy) { return new FaceRollAnalyzer(policy); }
+    @Bean ExpandedImageRotator expandedImageRotator() { return new ExpandedImageRotator(); }
+    @Bean FaceStraightener faceStraightener(FaceDetector detector, FaceRollAnalyzer analyzer, ExpandedImageRotator rotator) {
+        return new FaceStraightener(detector, analyzer, rotator);
+    }
     @Bean
     @ConditionalOnProperty(name = "oc-work-done.face.model-path")
     FaceDetector yuNetFaceDetector(org.springframework.core.env.Environment environment) {

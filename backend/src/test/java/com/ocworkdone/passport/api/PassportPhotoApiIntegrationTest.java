@@ -90,7 +90,8 @@ class PassportPhotoApiIntegrationTest {
         when(faceDetector.detect(any())).thenReturn(new FaceDetectionResult(FaceDetectionStatus.MULTIPLE_FACES,List.of(face(250,350),face(550,350))));
         mockMvc.perform(multipart("/api/v1/passport/crop").file(pngPart("file",1200,1600))
                         .file(jsonPart("request","{\"mode\":\"AUTO\"}")).header("Origin",ORIGIN))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.status",is("MULTIPLE_FACES")))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code",is("MULTIPLE_FACES_DETECTED")))
+                .andExpect(jsonPath("$.status",is("MULTIPLE_FACES_DETECTED")))
                 .andExpect(jsonPath("$.warnings[0]",is("MULTIPLE_FACES_REQUIRE_SELECTION")))
                 .andExpect(jsonPath("$.detections.length()",is(2)));
         mockMvc.perform(multipart("/api/v1/passport/crop").file(pngPart("file",1200,1600))
@@ -191,7 +192,7 @@ class PassportPhotoApiIntegrationTest {
             Thread.sleep(10);
         }
         assertEquals("COMPLETED", new ObjectMapper().readTree(statusJson).get("status").asText());
-        assertEquals(10, new ObjectMapper().readTree(statusJson).get("steps").size());
+        assertEquals(12, new ObjectMapper().readTree(statusJson).get("steps").size());
         assertTrue(statusJson.contains("\"status\":\"COMPLETED\""));
         mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId + "/result"))
                 .andExpect(status().isOk())
@@ -214,14 +215,21 @@ class PassportPhotoApiIntegrationTest {
         }
         var status = new ObjectMapper().readTree(statusJson);
         assertEquals("COMPLETED", status.get("status").asText());
-        assertEquals("SKIPPED", status.get("steps").get(2).get("status").asText());
-        assertEquals("COMPLETED", status.get("steps").get(4).get("status").asText());
-        assertEquals("COMPLETED", status.get("steps").get(8).get("status").asText());
+        assertEquals("SKIPPED", stage(status, "DETECT_FACE"));
+        assertEquals("SKIPPED", stage(status, "ANALYZE_HEAD_ORIENTATION"));
+        assertEquals("SKIPPED", stage(status, "STRAIGHTEN_PHOTO"));
+        assertEquals("COMPLETED", stage(status, "CROP_PHOTO"));
+        assertEquals("COMPLETED", stage(status, "ARRANGE_A4"));
         mockMvc.perform(get("/api/v1/passport/auto-process/jobs/" + jobId + "/result"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(
                         "\"cropBounds\":{\"x\":250,\"y\":100,\"width\":700,\"height\":900}")));
         verify(faceDetector, never()).detect(any());
+    }
+
+    private static String stage(com.fasterxml.jackson.databind.JsonNode status, String code) {
+        for (var step : status.get("steps")) if (step.get("code").asText().equals(code)) return step.get("status").asText();
+        throw new AssertionError("Missing processing stage " + code);
     }
 
     @Test void originHostAndCrossSiteFetchAreRejected() throws Exception {
@@ -274,6 +282,9 @@ class PassportPhotoApiIntegrationTest {
     private FaceDetectionResult detectedFace() { return new FaceDetectionResult(FaceDetectionStatus.DETECTED,List.of(face(400,400))); }
     private FaceDetection face(int x,int y) { return face(x,y,.98); }
     private FaceDetection face(int x,int y,double confidence) {
-        return new FaceDetection(new CropRectangle(x,y,300,420),confidence,List.of(new FaceLandmark("noseTip",x+150,y+220)));
+        return new FaceDetection(new CropRectangle(x,y,300,420),confidence,List.of(
+                new FaceLandmark("rightEye",x+75,y+155), new FaceLandmark("leftEye",x+225,y+155),
+                new FaceLandmark("nose",x+150,y+220), new FaceLandmark("rightMouthCorner",x+105,y+295),
+                new FaceLandmark("leftMouthCorner",x+195,y+295)));
     }
 }
