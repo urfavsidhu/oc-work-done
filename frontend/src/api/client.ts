@@ -407,12 +407,13 @@ export async function autoProcessPhoto(
     const parts = await response.formData();
     const manifestPart = parts.get('manifest');
     const crop = parts.get('crop');
+    const foreground = parts.get('foreground');
     const photo = parts.get('photo');
     const sheet = parts.get('sheet');
     const pdf = parts.get('pdf');
-    if (typeof manifestPart !== 'string' || !(crop instanceof Blob) || !(photo instanceof Blob) || !(sheet instanceof Blob) || !(pdf instanceof Blob))
+    if (typeof manifestPart !== 'string' || !(crop instanceof Blob) || !(foreground instanceof Blob) || !(photo instanceof Blob) || !(sheet instanceof Blob) || !(pdf instanceof Blob))
       throw new ApiClientError('The backend returned an incomplete processing result.');
-    return { manifest: JSON.parse(manifestPart) as AutoProcessResult['manifest'], crop, photo, sheet, pdf };
+    return { manifest: JSON.parse(manifestPart) as AutoProcessResult['manifest'], crop, foreground, photo, sheet, pdf };
   } catch (error) {
     if (signal?.aborted) {
       void fetch(apiUrl(`/v1/passport/auto-process/jobs/${encodeURIComponent(accepted.jobId)}`), {

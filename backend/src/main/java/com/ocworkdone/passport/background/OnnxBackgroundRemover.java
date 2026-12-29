@@ -35,13 +35,8 @@ public final class OnnxBackgroundRemover implements BackgroundRemover {
         this.modelPath = StringUtils.hasText(configuredPath) ? Path.of(configuredPath) : null;
     }
 
-    @Override public BufferedImage remove(BufferedImage input, Color backgroundColor) {
-        return remove(input, backgroundColor, ignored -> { });
-    }
-
-    @Override public BufferedImage remove(BufferedImage input, Color backgroundColor,
-                                          Consumer<BackgroundRemovalStep> progress) {
-        if (input == null || backgroundColor == null) throw new IllegalArgumentException("Image and background color are required.");
+    @Override public BufferedImage extractForeground(BufferedImage input, Consumer<BackgroundRemovalStep> progress) {
+        if (input == null) throw new IllegalArgumentException("An input image is required.");
         if (progress == null) throw new IllegalArgumentException("A processing observer is required.");
         try {
             INFERENCE_SLOT.acquire();
@@ -61,9 +56,7 @@ public final class OnnxBackgroundRemover implements BackgroundRemover {
                         System.arraycopy(output[0][0][y], 0, flattened, y * prepared.inferenceWidth(), prepared.inferenceWidth());
                     AlphaMatte matte = postProcessor.restore(flattened, prepared);
                     progress.accept(BackgroundRemovalStep.MASK_READY);
-                    BufferedImage composed = compositor.composite(input, matte, backgroundColor);
-                    progress.accept(BackgroundRemovalStep.COMPOSITE_READY);
-                    return composed;
+                    return compositor.foreground(input, matte);
                 } catch (OrtException exception) {
                     throw modelUnavailable("Local portrait inference could not be completed.", exception);
                 }

@@ -55,27 +55,29 @@ Success is full-resolution `200 image/png` with `X-Sheet-Width-Px` and `X-Sheet-
 
 Consumes multipart `file` and optional JSON `request` with:
 
-- `quantity`: integer 1–25, default 25.
+- `quantity`: integer 1–25, default 6. Twenty-five remains the default A4 capacity, not the initial copy count.
 - `selectedFaceIndex`: zero-based integer for a multi-face source; no arbitrary face selection occurs.
 - `backgroundColor`: six-digit RGB hex, default `#2563EB`.
 - `layout`: optional layout overrides from `/layout`.
 
 The current one-click sequence uses the default 35 × 45 mm preset and existing detection/crop, background, A4, and PDF engines. A crop failure returns `422 application/json` with the existing crop failure shape. Missing/invalid models return 503; the pipeline does not fabricate or skip required stages.
 
-Successful response is `200 multipart/form-data` with `manifest` JSON, `crop` JPEG, `photo` composited PNG, full-resolution `sheet` PNG, and one-page A4 `pdf` bytes. The manifest includes `cropBounds` in EXIF-normalized source pixels (top-left origin, right/bottom exclusive), allowing the UI to reopen the actual crop without coordinate drift. Image parts are binary, not Base64. Response is no-store.
+Successful response is `200 multipart/form-data` with `manifest` JSON, `crop` JPEG, `foreground` transparent PNG with the model alpha, `photo` initially composited PNG, full-resolution `sheet` PNG, and one-page A4 `pdf` bytes. The manifest includes `cropBounds` in EXIF-normalized source pixels (top-left origin, right/bottom exclusive), allowing the UI to reopen the actual crop without coordinate drift. Image parts are binary, not Base64. Response is no-store.
+
+`POST /api/v1/passport/auto-process/jobs` uses the same result parts. The frontend retains the transparent foreground only in page memory. Later background-color, quantity, and spacing changes are composited and arranged in browser Canvas from that foreground; they do not call `/background`, `/layout`, or the job endpoint again. Reprocessing occurs only after a new upload or crop adjustment. Generated browser PNG files include a `pHYs` chunk for the selected DPI; the browser PDF and PNG share the same visible sheet raster.
 
 ```powershell
-$request = '{"quantity":25,"backgroundColor":"#2563EB"}'
+$request = '{"quantity":6,"backgroundColor":"#2563EB"}'
 curl.exe -F "file=@portrait.jpg" -F "request=$request;type=application/json" http://127.0.0.1:18080/api/v1/passport/auto-process --output result.multipart
 ```
 
-The frontend presents the PNG/PDF results. The browser print action opens a print dialog; choose A4 and actual size/100%.
+The frontend presents an individual photo, A4 PNG, and A4 PDF. The PDF and PNG are regenerated locally when settings change. The browser print action opens a print dialog; choose A4 and actual size/100%.
 
 ## Asynchronous one-click jobs
 
 ### `POST /api/v1/passport/auto-process/jobs`
 
-Starts a bounded asynchronous processing job. Multipart parts are `file` and optional JSON `request` with `quantity` (1â€“25, default 25), `selectedFaceIndex` (zero-based optional AUTO selection), `backgroundColor` (six-digit RGB, default `#2563EB`), `layout` (optional `/layout` overrides), and `presetId` (currently `35x45mm`, default). `mode` is `AUTO` by default or `MANUAL`; MANUAL requires `manualCrop` in oriented source pixels, top-left origin, right/bottom exclusive. Manual jobs legitimately mark face detection skipped and continue at crop validation. Success is `202 application/json` with a random `jobId`. Only one job can run per backend instance; a second start receives `429 PROCESSING_BUSY`.
+Starts a bounded asynchronous processing job. Multipart parts are `file` and optional JSON `request` with `quantity` (1–25, default 6), `selectedFaceIndex` (zero-based optional AUTO selection), `backgroundColor` (six-digit RGB, default `#2563EB`), `layout` (optional `/layout` overrides), and `presetId` (currently `35x45mm`, default). `mode` is `AUTO` by default or `MANUAL`; MANUAL requires `manualCrop` in oriented source pixels, top-left origin, right/bottom exclusive. Manual jobs legitimately mark face detection skipped and continue at crop validation. Success is `202 application/json` with a random `jobId`. Only one job can run per backend instance; a second start receives `429 PROCESSING_BUSY`.
 
 ### `GET /api/v1/passport/auto-process/jobs/{jobId}`
 
@@ -83,7 +85,7 @@ Returns `200 application/json` with status, ordered stage statuses and safe fail
 
 ### `GET /api/v1/passport/auto-process/jobs/{jobId}/result`
 
-Returns `409 PROCESSING_JOB_NOT_COMPLETE` until successful completion. Success is the same no-store multipart response documented for the synchronous endpoint: JSON manifest, crop JPEG, processed photo PNG, full-resolution sheet PNG and A4 PDF.
+Returns `409 PROCESSING_JOB_NOT_COMPLETE` until successful completion. Success is the same no-store multipart response documented for the synchronous endpoint: JSON manifest, crop JPEG, transparent foreground PNG, initially processed photo PNG, full-resolution sheet PNG and A4 PDF.
 
 ### `DELETE /api/v1/passport/auto-process/jobs/{jobId}`
 

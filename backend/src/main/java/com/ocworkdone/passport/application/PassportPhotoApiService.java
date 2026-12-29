@@ -180,6 +180,7 @@ public class PassportPhotoApiService {
             }
         });
         byte[] cropJpeg;
+        byte[] foregroundPng;
         byte[] composed;
         byte[] sheetPng;
         byte[] pdf;
@@ -231,28 +232,27 @@ public class PassportPhotoApiService {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_DECODE_FAILED", "The cropped photo could not be decoded for background processing.");
             }
             if (croppedForMatting == null) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_DECODE_FAILED", "The cropped photo could not be decoded for background processing.");
-            BufferedImage colorized;
+            BufferedImage foreground;
             try {
-                Color background;
-                try { background = Color.decode(options.effectiveBackgroundColor()); }
-                catch (NumberFormatException exception) { throw badRequest("INVALID_BACKGROUND_COLOR", "Use a six-digit hex background color."); }
-                colorized = backgroundRemover.remove(croppedForMatting, background, step -> {
+                foreground = backgroundRemover.extractForeground(croppedForMatting, step -> {
                     if (step == BackgroundRemovalStep.MASK_READY) {
                         observer.update(ProcessingStage.REMOVE_BACKGROUND, ProcessingStepState.COMPLETED, null);
                         observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.RUNNING, null);
-                    } else {
-                        observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.COMPLETED, null);
                     }
                 });
             } finally { croppedForMatting.flush(); }
-            observer.update(ProcessingStage.RENDER_PHOTO, ProcessingStepState.RUNNING, null);
             try {
-                ByteArrayOutputStream output = new ByteArrayOutputStream();
-                if (!ImageIO.write(colorized, "png", output)) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", "The processed photo could not be encoded.");
-                composed = output.toByteArray();
-            } catch (IOException exception) {
-                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", "The processed photo could not be encoded.");
-            } finally { colorized.flush(); }
+                foregroundPng = encodePng(foreground, "The transparent foreground could not be encoded.");
+                Color background;
+                try { background = Color.decode(options.effectiveBackgroundColor()); }
+                catch (NumberFormatException exception) { throw badRequest("INVALID_BACKGROUND_COLOR", "Use a six-digit hex background color."); }
+                BufferedImage colorized = backgroundRemover.compositeForeground(foreground, background);
+                observer.update(ProcessingStage.APPLY_BACKGROUND_COLOR, ProcessingStepState.COMPLETED, null);
+                observer.update(ProcessingStage.RENDER_PHOTO, ProcessingStepState.RUNNING, null);
+                try {
+                    composed = encodePng(colorized, "The processed photo could not be encoded.");
+                } finally { colorized.flush(); }
+            } finally { foreground.flush(); }
             observer.update(ProcessingStage.RENDER_PHOTO, ProcessingStepState.COMPLETED, null);
 
             observer.update(ProcessingStage.ARRANGE_A4, ProcessingStepState.RUNNING, null);
@@ -270,7 +270,17 @@ public class PassportPhotoApiService {
         return new AutoProcessOutcome(new AutoProcessManifest("COMPLETED", preset.outputWidthPixels(),
                 preset.outputHeightPixels(), sheetWidth, sheetHeight, quantity,
                 new com.ocworkdone.passport.api.CropBoundsResponse(finalCrop.x(), finalCrop.y(), finalCrop.width(), finalCrop.height()),
-                List.of("Review the generated portrait and background before use.")), cropJpeg, composed, sheetPng, pdf, null);
+                List.of("Review the generated portrait and background before use.")), cropJpeg, foregroundPng, composed, sheetPng, pdf, null);
+    }
+
+    private static byte[] encodePng(BufferedImage image, String message) {
+        try {
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", output)) throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", message);
+            return output.toByteArray();
+        } catch (IOException exception) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "IMAGE_ENCODING_FAILED", message);
+        }
     }
 
     private static byte[] createA4Pdf(byte[] sheetPng) {
@@ -370,11 +380,15 @@ public class PassportPhotoApiService {
 
     public record CropOutcome(byte[] jpeg, CropFailureResponse failure) { public boolean successful(){return jpeg!=null;} }
     public record LayoutOutcome(byte[] png,int widthPixels,int heightPixels) { }
-    public record AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] photoPng,
-                                     byte[] sheetPng, byte[] pdf, CropFailureResponse failure) {
-        public AutoProcessOutcome(CropFailureResponse failure) { this(null, null, null, null, null, failure); }
+    public record AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] foregroundPng,
+                                     byte[] photoPng, byte[] sheetPng, byte[] pdf, CropFailureResponse failure) {
+        public AutoProcessOutcome(CropFailureResponse failure) { this(null, null, null, null, null, null, failure); }
         public AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] photoPng,
-                                  byte[] sheetPng, byte[] pdf) { this(manifest, cropJpeg, photoPng, sheetPng, pdf, null); }
+                                  byte[] sheetPng, byte[] pdf) { this(manifest, cropJpeg, null, photoPng, sheetPng, pdf, null); }
+        public AutoProcessOutcome(AutoProcessManifest manifest, byte[] cropJpeg, byte[] photoPng,
+                                  byte[] sheetPng, byte[] pdf, CropFailureResponse failure) {
+            this(manifest, cropJpeg, null, photoPng, sheetPng, pdf, failure);
+        }
         public boolean successful() { return failure == null; }
     }
     private record ByteArrayMultipartFile(String name, String originalFilename, String contentType, byte[] bytes) implements MultipartFile {

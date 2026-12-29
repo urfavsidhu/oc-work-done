@@ -1,5 +1,7 @@
 import type { LayoutRequest, ManualCrop } from '../../api/types';
 
+export const DEFAULT_PHOTO_QUANTITY = 6;
+
 export type PassportWorkflowState =
   | 'IDLE'
   | 'VALIDATING'

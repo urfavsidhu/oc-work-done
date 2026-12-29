@@ -39,19 +39,29 @@ class OnnxBackgroundRemoverTest {
         BufferedImage source = syntheticPortrait();
         try {
             long start = System.nanoTime();
-            BufferedImage first = remover.remove(source, new Color(0x25, 0x63, 0xEB));
+            BufferedImage foreground = remover.extractForeground(source);
             long firstMs = (System.nanoTime() - start) / 1_000_000;
+            assertEquals(413, foreground.getWidth());
+            assertEquals(531, foreground.getHeight());
+            boolean hasTransparentPixel = false;
+            boolean hasForegroundPixel = false;
+            for (int y = 0; y < foreground.getHeight(); y++) for (int x = 0; x < foreground.getWidth(); x++) {
+                int alpha = (foreground.getRGB(x, y) >>> 24) & 255;
+                hasTransparentPixel |= alpha < 8;
+                hasForegroundPixel |= alpha > 247;
+            }
+            assertTrue(hasTransparentPixel, "MODNet output should retain transparent background pixels");
+            assertTrue(hasForegroundPixel, "MODNet output should retain opaque subject pixels");
             start = System.nanoTime();
-            BufferedImage second = remover.remove(source, Color.WHITE);
-            long repeatMs = (System.nanoTime() - start) / 1_000_000;
-            assertEquals(413, first.getWidth());
-            assertEquals(531, first.getHeight());
-            assertEquals(413, second.getWidth());
-            assertEquals(531, second.getHeight());
-            assertNotEquals(first.getRGB(0, 0), second.getRGB(0, 0));
-            System.out.printf("MODNet synthetic inference: first=%dms repeated=%dms JVM-used=%dMiB%n",
-                    firstMs, repeatMs, (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576);
-            first.flush(); second.flush();
+            BufferedImage blue = remover.compositeForeground(foreground, new Color(0x25, 0x63, 0xEB));
+            BufferedImage white = remover.compositeForeground(foreground, Color.WHITE);
+            long compositeMs = (System.nanoTime() - start) / 1_000_000;
+            assertEquals(413, blue.getWidth()); assertEquals(531, blue.getHeight());
+            assertEquals(413, white.getWidth()); assertEquals(531, white.getHeight());
+            assertNotEquals(blue.getRGB(0, 0), white.getRGB(0, 0));
+            System.out.printf("MODNet synthetic inference once=%dms; two color composites=%dms; JVM-used=%dMiB%n",
+                    firstMs, compositeMs, (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576);
+            foreground.flush(); blue.flush(); white.flush();
         } finally { source.flush(); remover.close(); }
     }
 

@@ -3,14 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   ApiClientError,
   autoProcessPhoto,
-  createLayout,
   getPresets,
   getApiMode,
   grantCloudPhotoConsent,
   hasCloudPhotoConsent,
   isCloudApiConfigured,
   prepareBackend,
-  removePhotoBackground,
   revokeCloudPhotoConsent,
   type BackendConnectionState,
 } from '../../api/client';
@@ -32,10 +30,12 @@ import {
   hasValidLayoutSettings,
   initialCrop,
   isSupportedImage,
+  DEFAULT_PHOTO_QUANTITY,
   ProcessingRequestGate,
   workflowStep,
   type PassportWorkflowState,
 } from './workflow';
+import { renderA4Sheet, renderPassportPhoto } from './outputRenderer';
 
 const DEFAULT_PRESET: PhotoPreset = {
   id: '35x45mm',
@@ -144,10 +144,9 @@ export function PassportPhotoPage() {
   const [selectedFace, setSelectedFace] = useState<number | null>(null);
   const [croppedBlob, setCroppedBlob] = useState<Blob | null>(null);
   const [cropUrl, setCropUrl] = useState('');
-  const [backgroundBlob, setBackgroundBlob] = useState<Blob | null>(null);
+  const [foregroundBlob, setForegroundBlob] = useState<Blob | null>(null);
   const [backgroundUrl, setBackgroundUrl] = useState('');
   const [backgroundColor, setBackgroundColor] = useState('#2563EB');
-  const [useBackgroundResult, setUseBackgroundResult] = useState(false);
   const [sheetUrl, setSheetUrl] = useState('');
   const [pdfUrl, setPdfUrl] = useState('');
   const [fileError, setFileError] = useState('');
@@ -157,20 +156,18 @@ export function PassportPhotoPage() {
   const [workflowState, setWorkflowState] = useState<PassportWorkflowState>('IDLE');
   const [connectionState, setConnectionState] = useState<BackendConnectionState>('CONNECTING');
   const [manualEditing, setManualEditing] = useState(false);
-  const [busy, setBusy] = useState<'file' | 'auto' | 'detect' | 'crop' | 'layout' | 'background' | null>(
+  const [busy, setBusy] = useState<'file' | 'auto' | 'detect' | 'crop' | null>(
     null,
   );
   const [dragActive, setDragActive] = useState(false);
   const [layout, setLayout] = useState(DEFAULT_LAYOUT);
-  const [quantity, setQuantity] = useState(25);
+  const [quantity, setQuantity] = useState(DEFAULT_PHOTO_QUANTITY);
   const [layoutWarning, setLayoutWarning] = useState('');
   const [cloudConsentGranted, setCloudConsentGranted] = useState(isCloudApiConfigured() && hasCloudPhotoConsent());
   const [cloudConsentPersisted, setCloudConsentPersisted] = useState(isCloudApiConfigured() && hasCurrentRemotePhotoConsent());
   const [cloudConsentStorageWarning, setCloudConsentStorageWarning] = useState('');
   const [cloudConsentDialogOpen, setCloudConsentDialogOpen] = useState(isCloudApiConfigured() && !hasCloudPhotoConsent());
   const inputRef = useRef<HTMLInputElement>(null);
-  const layoutController = useRef<AbortController | null>(null);
-  const backgroundController = useRef<AbortController | null>(null);
   const autoController = useRef<AbortController | null>(null);
   const requestVersion = useRef(0);
   const processingGate = useRef(new ProcessingRequestGate());
@@ -199,7 +196,6 @@ export function PassportPhotoPage() {
     },
     [sourceUrl],
   );
-  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
   useEffect(
     () => () => {
       if (cropUrl) URL.revokeObjectURL(cropUrl);
@@ -218,11 +214,11 @@ export function PassportPhotoPage() {
     },
     [sheetUrl],
   );
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
   useEffect(
     () => () => {
       requestVersion.current += 1;
       autoController.current?.abort();
-      layoutController.current?.abort();
     },
     [],
   );
@@ -250,19 +246,51 @@ export function PassportPhotoPage() {
     Number.isInteger(layout.photosPerRow) && layout.photosPerRow > 0 ? layout.photosPerRow : 5;
   const previewRows = a4PreviewRows(previewPhotoCount, previewColumns);
 
+  useEffect(() => {
+    if (!foregroundBlob) return;
+    let active = true;
+    let photoUrl = '';
+    let currentSheetUrl = '';
+    void renderPassportPhoto(foregroundBlob, backgroundColor, preset.outputWidthPixels, preset.outputHeightPixels)
+      .then(async (photo) => {
+        if (!active) return;
+        photoUrl = URL.createObjectURL(photo);
+        setBackgroundUrl(photoUrl);
+        if (!layoutValuesValid || !Number.isInteger(quantity) || quantity < 1 || quantity > 25 || quantity > capacity.total || layout.photosPerRow > capacity.columns) {
+          setSheetUrl('');
+          setPdfUrl('');
+          return;
+        }
+        const result = await renderA4Sheet(photo, quantity, layoutRequest, preset.outputWidthPixels, preset.outputHeightPixels);
+        if (!active) return;
+        currentSheetUrl = URL.createObjectURL(result.png);
+        setSheetUrl(currentSheetUrl);
+        setPdfUrl(URL.createObjectURL(result.pdf));
+        setLayoutWarning('');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSheetUrl('');
+        setPdfUrl('');
+        setLayoutWarning(error instanceof Error ? error.message : 'The browser could not update the preview.');
+      });
+    return () => {
+      active = false;
+      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      if (currentSheetUrl) URL.revokeObjectURL(currentSheetUrl);
+    };
+  }, [foregroundBlob, backgroundColor, quantity, layoutRequest, layoutValuesValid, capacity.total, capacity.columns, layout.photosPerRow, preset.outputWidthPixels, preset.outputHeightPixels]);
+
   function invalidateDerivedState() {
     requestVersion.current += 1;
-    layoutController.current?.abort();
-    backgroundController.current?.abort();
     autoController.current?.abort();
     setBusy(null);
     setDetection(null);
     setSelectedFace(null);
     setCroppedBlob(null);
     setCropUrl('');
-    setBackgroundBlob(null);
+    setForegroundBlob(null);
     setBackgroundUrl('');
-    setUseBackgroundResult(false);
     setSheetUrl('');
     setPdfUrl('');
     setProcessingError('');
@@ -400,9 +428,8 @@ export function PassportPhotoPage() {
       setCroppedBlob(result.crop);
       setCrop(result.manifest.cropBounds);
       setCropUrl(URL.createObjectURL(result.crop));
-      setBackgroundBlob(result.photo);
+      setForegroundBlob(result.foreground);
       setBackgroundUrl(URL.createObjectURL(result.photo));
-      setUseBackgroundResult(true);
       setSheetUrl(URL.createObjectURL(result.sheet));
       setPdfUrl(URL.createObjectURL(result.pdf));
       setManualEditing(false);
@@ -461,97 +488,20 @@ export function PassportPhotoPage() {
     inputRef.current?.click();
   }
 
-  async function renderSheet() {
-    if (!croppedBlob || !cropUrl) return;
-    if (
-      !layoutValuesValid ||
-      quantity < 1 ||
-      quantity > 25 ||
-      quantity > capacity.total ||
-      layout.photosPerRow > capacity.columns
-    ) {
-      setLayoutWarning(
-        'The selected quantity or row width does not fit within the configured A4 sheet.',
-      );
-      return;
-    }
-    const current = clearController(layoutController);
-    const version = requestVersion.current;
-    setBusy('layout');
-    setProcessingError('');
-    setLayoutWarning('');
-    setSheetUrl('');
-    setPdfUrl('');
-    const chosenPhoto = useBackgroundResult && backgroundBlob ? backgroundBlob : croppedBlob;
-    const photoFile = new File(
-      [chosenPhoto],
-      useBackgroundResult ? 'passport-photo.png' : 'passport-photo.jpg',
-      { type: useBackgroundResult ? 'image/png' : 'image/jpeg' },
-    );
-    try {
-      const result = await createLayout(photoFile, quantity, layoutRequest, current.signal);
-      if (version !== requestVersion.current) return;
-      setSheetUrl(URL.createObjectURL(result));
-      setPdfUrl('');
-      setWorkflowState('COMPLETED');
-    } catch (error) {
-      if (current.signal.aborted) return;
-      setLayoutWarning(apiMessage(error));
-    } finally {
-      if (version === requestVersion.current) setBusy(null);
-    }
-  }
-
-  async function renderBackground() {
-    if (!croppedBlob) return;
-    const current = clearController(backgroundController);
-    const version = requestVersion.current;
-    setBusy('background');
-    setProcessingError('');
-    setSheetUrl('');
-    setBackgroundBlob(null);
-    setBackgroundUrl('');
-    setUseBackgroundResult(false);
-    try {
-      const source = new File([croppedBlob], 'passport-photo.jpg', { type: 'image/jpeg' });
-      const result = await removePhotoBackground(source, backgroundColor, current.signal);
-      if (version !== requestVersion.current) return;
-      setBackgroundBlob(result);
-      setBackgroundUrl(URL.createObjectURL(result));
-      setUseBackgroundResult(false);
-    } catch (error) {
-      if (current.signal.aborted) return;
-      setProcessingError(apiMessage(error));
-    } finally {
-      if (version === requestVersion.current) setBusy(null);
-    }
-  }
-
   function updateBackgroundColor(color: string) {
     setBackgroundColor(color);
-    setBackgroundBlob(null);
-    setBackgroundUrl('');
-    setUseBackgroundResult(false);
-    setSheetUrl('');
-    setPdfUrl('');
   }
 
   function updateLayout<K extends keyof LayoutRequest>(key: K, value: number) {
     setLayout((previous) => ({ ...previous, [key]: value }));
-    setSheetUrl('');
-    setPdfUrl('');
     setLayoutWarning('');
   }
 
   function updateQuantity(value: number) {
     setQuantity(value);
-    setSheetUrl('');
-    setPdfUrl('');
   }
 
   function cancelRequest() {
-    layoutController.current?.abort();
-    backgroundController.current?.abort();
     autoController.current?.abort();
     setBusy(null);
     setProcessingError('The request was cancelled. You can adjust the photo or try again.');
@@ -866,11 +816,11 @@ export function PassportPhotoPage() {
                   setCrop(initialCrop(sourceWidth, sourceHeight, selected.aspectRatio));
                   setWorkflowState('NEEDS_USER_INPUT');
                   setCroppedBlob(null);
-                  setBackgroundBlob(null);
+                  setForegroundBlob(null);
                   setBackgroundUrl('');
-                  setUseBackgroundResult(false);
                   setCropUrl('');
                   setSheetUrl('');
+                  setPdfUrl('');
                 }}
                 value={preset.id}
               >
@@ -893,11 +843,11 @@ export function PassportPhotoPage() {
                   setCrop(next);
                   setWorkflowState('NEEDS_USER_INPUT');
                   setCroppedBlob(null);
-                  setBackgroundBlob(null);
+                  setForegroundBlob(null);
                   setBackgroundUrl('');
-                  setUseBackgroundResult(false);
                   setCropUrl('');
                   setSheetUrl('');
+                  setPdfUrl('');
                 }}
                 selectedFaceIndex={selectedFace}
                 sourceHeight={sourceHeight}
@@ -950,39 +900,11 @@ export function PassportPhotoPage() {
                   Low-resolution crops are rejected by the backend.
                 </p>
               </div>
-              <div className="panel-soft space-y-3 p-4">
-                <h3 className="font-semibold text-neutral-900">Local background removal</h3>
+              <div className="panel-soft space-y-2 p-4">
+                <h3 className="font-semibold text-neutral-900">Background removal</h3>
                 <p className="text-xs leading-5 text-neutral-600">
-                  {isCloudApiConfigured()
-                    ? 'Runs on the configured backend with its installed model. Review the result; edge'
-                    : 'Runs on this computer with a locally installed model. Review the result; edge'}
-                  quality can vary by photo.
+                  Portrait segmentation runs once during processing. Background color changes after completion are composited in this browser without another model run or photo upload.
                 </p>
-                <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
-                  Background color
-                  <input
-                    aria-label="Replacement background color"
-                    className="h-10 w-14 cursor-pointer rounded border border-neutral-400 bg-neutral-100 p-1"
-                    onChange={(event) => updateBackgroundColor(event.currentTarget.value)}
-                    type="color"
-                    value={backgroundColor}
-                  />
-                </label>
-                <button
-                  className="btn-secondary w-full"
-                  disabled={busy !== null || !croppedBlob}
-                  onClick={() => void renderBackground()}
-                  type="button"
-                >
-                  {busy === 'background'
-                    ? 'Removing background…'
-                    : backgroundBlob
-                      ? 'Reprocess background'
-                      : 'Remove background'}
-                </button>
-                {!croppedBlob && (
-                  <p className="text-xs text-neutral-500">Create and review a crop first.</p>
-                )}
               </div>
               {detection?.warnings.map((warning) => (
                 <p
@@ -1037,57 +959,6 @@ export function PassportPhotoPage() {
         </section>
       )}
 
-      {step === 3 && croppedBlob && backgroundUrl && backgroundBlob && (
-        <section aria-labelledby="background-result-heading" className="panel workspace-card">
-          <p className="eyebrow">Background review</p>
-          <h2 id="background-result-heading" className="mt-1 text-lg font-bold text-neutral-900">
-            Review local result
-          </h2>
-          <p className="mt-1 text-sm text-neutral-600">
-            The original crop is retained. Choose which version to use on the A4 sheet.
-          </p>
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            <figure className="panel-soft flex flex-col items-center gap-2 p-4">
-              <img
-                alt="Original passport crop"
-                className="max-h-80 w-auto border border-neutral-400 bg-white"
-                src={cropUrl}
-              />
-              <figcaption className="text-sm text-neutral-600">Original crop</figcaption>
-              <button
-                aria-pressed={!useBackgroundResult}
-                className="btn-secondary"
-                onClick={() => setUseBackgroundResult(false)}
-                type="button"
-              >
-                Use original
-              </button>
-            </figure>
-            <figure className="panel-soft flex flex-col items-center gap-2 p-4">
-              <img
-                alt="Passport crop with locally replaced background"
-                className="max-h-80 w-auto border border-neutral-400 bg-white"
-                src={backgroundUrl}
-              />
-              <figcaption className="text-sm text-neutral-600">Replacement preview</figcaption>
-              <button
-                aria-pressed={useBackgroundResult}
-                className="btn-primary"
-                onClick={() => setUseBackgroundResult(true)}
-                type="button"
-              >
-                Accept result
-              </button>
-            </figure>
-          </div>
-          <p aria-live="polite" className="mt-3 text-sm text-neutral-700">
-            {useBackgroundResult
-              ? 'Background result selected for the A4 sheet.'
-              : 'Original crop selected for the A4 sheet.'}
-          </p>
-        </section>
-      )}
-
       {step === 3 && croppedBlob && cropUrl && (
         <section aria-labelledby="layout-heading" className="panel workspace-card">
           <div>
@@ -1096,7 +967,7 @@ export function PassportPhotoPage() {
               Your passport photos are ready
             </h2>
             <p className="mt-1 text-sm text-neutral-600">
-              The generated A4 preview below is the actual backend output. Review the portrait and print scale before use.
+              The background model runs once. Color, quantity, and spacing updates are rendered from its temporary transparent output in this browser.
             </p>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-300 bg-neutral-100 p-4">
@@ -1106,8 +977,8 @@ export function PassportPhotoPage() {
                 {quantity} photos · {preset.widthMillimeters} × {preset.heightMillimeters} mm · {preset.dpi} DPI · A4 210 × 297 mm · background {backgroundColor.toUpperCase()}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-                <a className="btn-secondary" download="oc-work-done-passport-photo.png" href={backgroundUrl || cropUrl}>Download individual photo</a>
+              <div className="flex flex-wrap gap-2">
+                {backgroundUrl && <a className="btn-secondary" download="oc-work-done-passport-photo.png" href={backgroundUrl}>Download individual photo</a>}
               <button className="btn-secondary" onClick={() => {
                 setManualEditing(true);
                 setWorkflowState('NEEDS_USER_INPUT');
@@ -1117,6 +988,14 @@ export function PassportPhotoPage() {
           </div>
           <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-4">
+              <figure className="panel-soft flex items-center justify-center gap-4 p-4">
+                <img
+                  alt="Individual passport photo with the selected background"
+                  className="max-h-64 w-auto border border-neutral-400 bg-white shadow-sm"
+                  src={backgroundUrl || cropUrl}
+                />
+                <figcaption className="max-w-44 text-sm text-neutral-600">Individual photo · {preset.outputWidthPixels} × {preset.outputHeightPixels} px</figcaption>
+              </figure>
               <div className="sheet-preview-stage panel-soft flex min-h-72 items-center justify-center p-5">
                 {sheetUrl ? (
                   <img
@@ -1160,29 +1039,51 @@ export function PassportPhotoPage() {
               </div>
               <p className="text-center text-xs text-neutral-500">
                 {sheetUrl
-                  ? 'Generated PNG preview from the local backend.'
-                  : 'Approximate placement preview. Generate the sheet to confirm server validation and rendering.'}
+                  ? 'A4 preview and download use the same browser-rendered output.'
+                  : 'A4 preview will appear when the current settings fit on the sheet.'}
               </p>
             </div>
             <div className="space-y-4">
               <div className="panel-soft space-y-4 p-4">
                 <h3 className="font-semibold text-neutral-900">Sheet settings</h3>
                 <label className="flex items-center justify-between gap-3 text-sm text-neutral-600">
-                  Background color
+                  Custom background color
                   <input aria-label="Final background color" className="h-10 w-14 cursor-pointer rounded border border-neutral-400 bg-neutral-100 p-1" onChange={(event) => updateBackgroundColor(event.currentTarget.value)} type="color" value={backgroundColor} />
                 </label>
-                <button className="btn-secondary w-full" onClick={() => void startAutomaticProcessing('AUTO')} type="button">Reprocess photo and A4 with this color</button>
-                {!backgroundUrl && <p className="text-xs leading-5 text-neutral-600">The selected color will be applied after reprocessing. The individual download currently uses the confirmed crop.</p>}
+                <div aria-label="Preset background colors" className="flex flex-wrap gap-2" role="group">
+                  {[
+                    { label: 'Blue', value: '#2563EB' },
+                    { label: 'White', value: '#FFFFFF' },
+                    { label: 'Light gray', value: '#D1D5DB' },
+                    { label: 'Red', value: '#DC2626' },
+                  ].map((choice) => (
+                    <button
+                      aria-label={`${choice.label} background`}
+                      aria-pressed={backgroundColor.toUpperCase() === choice.value}
+                      className="size-8 rounded-full border border-neutral-400 ring-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+                      key={choice.value}
+                      onClick={() => updateBackgroundColor(choice.value)}
+                      style={{ backgroundColor: choice.value }}
+                      type="button"
+                    />
+                  ))}
+                </div>
+                <p className="text-xs leading-5 text-neutral-600">Changes redraw the individual photo and sheet in this browser. No new image request or AI inference is made.</p>
                 <label className="block text-sm text-neutral-600">
-                  Number of photos{' '}
-                  <input
-                    className="field mt-1"
-                    max={Math.min(25, capacity.total)}
-                    min={1}
-                    onChange={(event) => updateQuantity(event.currentTarget.valueAsNumber)}
-                    type="number"
-                    value={quantity}
-                  />
+                  Number of photos
+                  <span className="mt-1 flex items-center gap-2">
+                    <button aria-label="Remove one photo" className="btn-secondary min-w-11" disabled={quantity <= 1} onClick={() => updateQuantity(quantity - 1)} type="button">−</button>
+                    <input
+                      aria-label="Number of photos"
+                      className="field text-center"
+                      max={Math.min(25, capacity.total)}
+                      min={1}
+                      onChange={(event) => updateQuantity(event.currentTarget.valueAsNumber)}
+                      type="number"
+                      value={quantity}
+                    />
+                    <button aria-label="Add one photo" className="btn-secondary min-w-11" disabled={quantity >= Math.min(25, capacity.total)} onClick={() => updateQuantity(quantity + 1)} type="button">+</button>
+                  </span>
                 </label>
                 <label className="block text-sm text-neutral-600">
                   Photos per row{' '}
@@ -1270,21 +1171,7 @@ export function PassportPhotoPage() {
                     {layoutWarning}
                   </p>
                 )}
-                <button
-                  className="btn-primary w-full"
-                  disabled={
-                    busy !== null ||
-                    !layoutValuesValid ||
-                    !Number.isInteger(quantity) ||
-                    quantity < 1 ||
-                    quantity > Math.min(25, capacity.total) ||
-                    layout.photosPerRow > capacity.columns
-                  }
-                  onClick={() => void renderSheet()}
-                  type="button"
-                >
-                  {busy === 'layout' ? 'Building A4 preview…' : 'Generate A4 preview'}
-                </button>
+                <p className="text-xs leading-5 text-neutral-600">Quantity and spacing changes update the preview automatically without uploading the photo again.</p>
               </div>
               {sheetUrl && (
                 <div className="grid gap-2">
@@ -1293,10 +1180,10 @@ export function PassportPhotoPage() {
                   </a>
                   {pdfUrl && (
                     <>
-                      <a className="btn-primary w-full" download="oc-work-done-a4-sheet.pdf" href={pdfUrl}>
+                      <a className="btn-secondary w-full" download="oc-work-done-a4-sheet.pdf" href={pdfUrl}>
                         Download print-ready A4 PDF
                       </a>
-                      <button className="btn-secondary w-full" onClick={printSheet} type="button">
+                      <button className="btn-primary w-full" onClick={printSheet} type="button">
                         Print A4 sheet
                       </button>
                     </>

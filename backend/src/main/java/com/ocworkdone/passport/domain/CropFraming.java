@@ -7,5 +7,5 @@ public record CropFraming(double faceHeightFraction, double headroomFraction, in
                 || minimumCropWidth < 1 || minimumCropHeight < 1 || minimumConfidence < 0 || minimumConfidence > 1 || edgeMarginFraction < 0)
             throw new IllegalArgumentException("Invalid framing configuration");
     }
-    public static CropFraming defaults() { return new CropFraming(0.62, 0.08, 40, 160, 200, 0.75, 0.025); }
+    public static CropFraming defaults() { return new CropFraming(0.48, 0.18, 40, 160, 200, 0.75, 0.025); }
 }

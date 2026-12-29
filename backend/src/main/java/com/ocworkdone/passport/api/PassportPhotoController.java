@@ -91,6 +91,7 @@ public class PassportPhotoController {
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             writeField(body, boundary, "manifest", manifestJson(outcome.manifest()));
             writeFile(body, boundary, "crop", "passport-crop.jpg", "image/jpeg", outcome.cropJpeg());
+            writeFile(body, boundary, "foreground", "passport-foreground.png", "image/png", outcome.foregroundPng());
             writeFile(body, boundary, "photo", "passport-photo.png", "image/png", outcome.photoPng());
             writeFile(body, boundary, "sheet", "passport-sheet.png", "image/png", outcome.sheetPng());
             writeFile(body, boundary, "pdf", "passport-sheet.pdf", "application/pdf", outcome.pdf());

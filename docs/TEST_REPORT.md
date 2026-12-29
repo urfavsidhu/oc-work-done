@@ -1,5 +1,23 @@
 # Test and Verification Report
 
+## Passport Photo Maker V3 processing and output improvements (2026-12-28)
+
+| ID | Expected result | Actual result | Status | Evidence / limitation |
+| --- | --- | --- | --- | --- |
+| V3-CROP-01 | Automatic framing leaves more head and shoulder context and refuses impossible edge framing | Default framing changed from 62% to 48% face-height occupancy and from 8% to 18% headroom; deterministic crop tests pass | PASS | Geometry only. No approved portrait was available for visual framing review. |
+| V3-BG-01 | A single MODNet inference supplies reusable alpha for selected background colors | Backend result now contains the transparent foreground PNG and composite; local `OnnxBackgroundRemoverTest` extracts once and composites multiple colors | PASS | Local synthetic silhouette only. Hair, shoulders, uneven light, and outdoor backgrounds remain unverified. |
+| V3-UI-01 | Color, quantity, and spacing changes rebuild outputs without another photo-processing request | Playwright workflow changed white/blue colors and quantity from 6 to 7; 1 job start, 1 result read, 0 follow-on processing requests | PASS | Edge browser with mocked API and a transparent synthetic PNG. It verifies frontend data flow and canvas rendering, not live Java/model processing. |
+| V3-LAYOUT-01 | Initial output uses six left-aligned A4 copies; PNG/PDF reflect changed settings | Default is 6; browser test observed 6 then 7 and kept A4 preview visible at 390 px viewport; geometry tests cover 1–25 | PASS | Fake multipart result starts the UI flow. Local canvas generation is verified by frontend unit and browser checks. |
+| V3-FE-01 | Frontend tests and release checks pass | 30 Node tests, ESLint, strict TypeScript, and Vite production build passed | PASS | Run from `frontend/`; production output built successfully. |
+| V3-FMT-01 | Repository-wide Prettier check passes | `npm.cmd run format:check` reports 37 files needing formatting; changed/new renderer and Playwright files pass targeted Prettier check | FAIL (repository-wide) | The repository already has broad formatting drift; unrelated files were not mass-reformatted for V3. |
+| V3-BE-01 | Java regression suite passes after result-contract changes | `mvnw clean verify`: 65 tests, 0 failures, 0 errors, 2 skipped | PASS | Java 25. Two tests are opt-in model integrations. |
+| V3-MODEL-01 | Installed YuNet and MODNet models run through their ONNX adapters | Focused tests: 4 passed, 0 skipped; synthetic MODNet first inference 843 ms, two color composites 76 ms total, sampled JVM-used heap 19 MiB | PASS | Windows, local models, synthetic inputs only. Heap sample excludes native allocations and is not a peak measurement. |
+| V3-IMAGE-01 | Reported outdoor-background production issue is reproduced and its exact live cause identified | Not reproduced; no approved user image, current deployed output, or Render runtime logs were available | BLOCKED | Local model execution is not evidence about a specific live artifact. |
+
+**Confirmed source causes:** the prior framing constants were tight, the API returned only flattened composites, the browser sent new background/layout processing requests when output settings changed, and the initial copy count was 25. The code now uses wider framing, returns one alpha foreground, performs post-processing in browser Canvas, and starts at six. This does not establish the cause or fix status of any particular deployed outdoor-background artifact.
+
+**Verification boundary:** Playwright used Microsoft Edge and intercepted API calls. The test verifies navigation, upload validation, result state, white/blue pixel composition, quantity adjustment, mobile overflow, and absence of repeated processing calls. It does not claim real face detection, MODNet portrait quality, or live backend integration. Printing was not interacted with.
+
 ## Automatic upload processing and backend readiness fix (2026-12-28)
 
 | ID | Expected result | Actual result | Status | Evidence / limitation |

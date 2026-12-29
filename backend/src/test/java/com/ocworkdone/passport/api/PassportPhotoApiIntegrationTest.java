@@ -37,7 +37,10 @@ class PassportPhotoApiIntegrationTest {
     @MockitoBean FaceDetector faceDetector;
     @MockitoBean BackgroundRemover backgroundRemover;
 
-    @BeforeEach void detectedPortraitByDefault() { when(faceDetector.detect(any())).thenReturn(detectedFace()); }
+    @BeforeEach void detectedPortraitByDefault() {
+        when(faceDetector.detect(any())).thenReturn(detectedFace());
+        stubMatting();
+    }
 
     @Test void presetsExposeDefaultPhotoContract() throws Exception {
         mockMvc.perform(get("/api/v1/passport/presets").header("Origin",ORIGIN))
@@ -84,7 +87,7 @@ class PassportPhotoApiIntegrationTest {
     }
 
     @Test void cropRequiresExplicitSelectionForMultipleFaces() throws Exception {
-        when(faceDetector.detect(any())).thenReturn(new FaceDetectionResult(FaceDetectionStatus.MULTIPLE_FACES,List.of(face(300,350),face(720,350))));
+        when(faceDetector.detect(any())).thenReturn(new FaceDetectionResult(FaceDetectionStatus.MULTIPLE_FACES,List.of(face(250,350),face(550,350))));
         mockMvc.perform(multipart("/api/v1/passport/crop").file(pngPart("file",1200,1600))
                         .file(jsonPart("request","{\"mode\":\"AUTO\"}")).header("Origin",ORIGIN))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.status",is("MULTIPLE_FACES")))
@@ -131,32 +134,14 @@ class PassportPhotoApiIntegrationTest {
     }
 
     @Test void backgroundEndpointReturnsNoStorePngAndUsesSelectedColor() throws Exception {
-        when(backgroundRemover.remove(any(),any())).thenAnswer(invocation -> {
-            Color color=invocation.getArgument(1);
-            BufferedImage output=new BufferedImage(413,531,BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics=output.createGraphics();
-            try { graphics.setColor(color); graphics.fillRect(0,0,413,531); }
-            finally { graphics.dispose(); }
-            return output;
-        });
         mockMvc.perform(multipart("/api/v1/passport/background").file(pngPart("file",413,531))
                         .file(jsonPart("request","{\"backgroundColor\":\"#123ABC\"}")).header("Origin",ORIGIN))
                 .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.IMAGE_PNG))
                 .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")));
-        verify(backgroundRemover).remove(any(),eq(new Color(0x12,0x3A,0xBC)));
+        verify(backgroundRemover).compositeForeground(any(),eq(new Color(0x12,0x3A,0xBC)));
     }
 
     @Test void oneClickReturnsPhotoSheetAndA4PdfWithoutBase64() throws Exception {
-        when(backgroundRemover.remove(any(),any(),any())).thenAnswer(invocation -> {
-            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = output.createGraphics();
-            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
-            finally { graphics.dispose(); }
-            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
-            return output;
-        });
         var response = mockMvc.perform(multipart("/api/v1/passport/auto-process")
                         .file(pngPart("file", 1200, 1600))
                         .file(jsonPart("request", "{\"quantity\":1,\"backgroundColor\":\"#2563EB\"}"))
@@ -170,6 +155,7 @@ class PassportPhotoApiIntegrationTest {
         String asText = new String(body, java.nio.charset.StandardCharsets.ISO_8859_1);
         assertTrue(asText.contains("name=\"manifest\""));
         assertTrue(asText.contains("name=\"crop\""));
+        assertTrue(asText.contains("name=\"foreground\""));
         assertTrue(asText.contains("name=\"photo\""));
         assertTrue(asText.contains("name=\"sheet\""));
         assertTrue(asText.contains("name=\"pdf\""));
@@ -185,20 +171,11 @@ class PassportPhotoApiIntegrationTest {
             assertEquals(210f * 72f / 25.4f, document.getPage(0).getMediaBox().getWidth(), 0.05f);
             assertEquals(297f * 72f / 25.4f, document.getPage(0).getMediaBox().getHeight(), 0.05f);
         }
-        verify(backgroundRemover).remove(any(), eq(new Color(0x25, 0x63, 0xEB)), any());
+        verify(backgroundRemover).extractForeground(any(), any());
+        verify(backgroundRemover).compositeForeground(any(), eq(new Color(0x25, 0x63, 0xEB)));
     }
 
     @Test void oneClickJobReturnsRealStageUpdatesAndSeparateFinalAssets() throws Exception {
-        when(backgroundRemover.remove(any(), any(), any())).thenAnswer(invocation -> {
-            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = output.createGraphics();
-            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
-            finally { graphics.dispose(); }
-            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
-            return output;
-        });
         String acceptedJson = mockMvc.perform(multipart("/api/v1/passport/auto-process/jobs")
                         .file(pngPart("file", 1200, 1600))
                         .file(jsonPart("request", "{\"quantity\":1,\"presetId\":\"35x45mm\"}")))
@@ -223,16 +200,6 @@ class PassportPhotoApiIntegrationTest {
     }
 
     @Test void manualCropJobSkipsDetectionAndContinuesThroughBackgroundAndA4() throws Exception {
-        when(backgroundRemover.remove(any(), any(), any())).thenAnswer(invocation -> {
-            BufferedImage output = new BufferedImage(413, 531, BufferedImage.TYPE_INT_RGB);
-            Graphics2D graphics = output.createGraphics();
-            try { graphics.setColor(invocation.getArgument(1)); graphics.fillRect(0, 0, 413, 531); }
-            finally { graphics.dispose(); }
-            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(2);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
-            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.COMPOSITE_READY);
-            return output;
-        });
         String accepted = mockMvc.perform(multipart("/api/v1/passport/auto-process/jobs")
                         .file(pngPart("file", 1200, 1600))
                         .file(jsonPart("request", "{\"mode\":\"MANUAL\",\"manualCrop\":{\"x\":250,\"y\":100,\"width\":700,\"height\":900},\"quantity\":1}")))
@@ -282,6 +249,28 @@ class PassportPhotoApiIntegrationTest {
         return new MockMultipartFile(name,"local-synthetic.png","application/octet-stream",bytes.toByteArray());
     }
     private MockMultipartFile jsonPart(String name,String json) { return new MockMultipartFile(name,"","application/json",json.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+    private void stubMatting() {
+        when(backgroundRemover.extractForeground(any(), any())).thenAnswer(invocation -> {
+            BufferedImage source = invocation.getArgument(0);
+            BufferedImage foreground = new BufferedImage(source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < source.getHeight(); y++) for (int x = 0; x < source.getWidth(); x++)
+                foreground.setRGB(x, y, 0xff000000 | (source.getRGB(x, y) & 0x00ffffff));
+            @SuppressWarnings("unchecked") java.util.function.Consumer<com.ocworkdone.passport.background.BackgroundRemovalStep> observer = invocation.getArgument(1);
+            observer.accept(com.ocworkdone.passport.background.BackgroundRemovalStep.MASK_READY);
+            return foreground;
+        });
+        when(backgroundRemover.compositeForeground(any(), any())).thenAnswer(invocation -> {
+            BufferedImage foreground = invocation.getArgument(0);
+            Color background = invocation.getArgument(1);
+            BufferedImage output = new BufferedImage(foreground.getWidth(), foreground.getHeight(), BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = output.createGraphics();
+            try { graphics.setColor(background); graphics.fillRect(0, 0, output.getWidth(), output.getHeight()); }
+            finally { graphics.dispose(); }
+            return output;
+        });
+        doCallRealMethod().when(backgroundRemover).remove(any(), any());
+        doCallRealMethod().when(backgroundRemover).remove(any(), any(), any());
+    }
     private FaceDetectionResult detectedFace() { return new FaceDetectionResult(FaceDetectionStatus.DETECTED,List.of(face(400,400))); }
     private FaceDetection face(int x,int y) { return face(x,y,.98); }
     private FaceDetection face(int x,int y,double confidence) {

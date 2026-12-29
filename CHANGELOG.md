@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased - Passport Photo Maker V3 correction
+
+- Widened face-based framing to 48% face-height occupancy and 18% headroom; geometry tests assert additional space above the detected face and below it for neck/shoulder context. Boundary cases still require manual adjustment.
+- Added the transparent foreground PNG from the same MODNet inference to the one-click multipart job result. A failed inference stays failed; the pipeline does not silently fall back to the original outdoor background.
+- Added client-side Canvas compositing and A4 rendering. Background color, quantity, and spacing now update the individual photo, A4 PNG, and A4 PDF without another upload, network request, YuNet run, or MODNet run.
+- Changed the initial A4 quantity from 25 to 6; retained the 25-photo maximum, fixed 5 mm left alignment, 413 x 531 default output, and 300 DPI.
+- Production outdoor-background behavior was not reproduced in this environment; real portrait and browser workflow verification remain outstanding.
+
 ## Unreleased - Automatic upload processing and backend readiness
 
 - Added a first-use, versioned cloud-photo consent dialog with local consent-version storage, review/revoke controls, and renewal after policy version changes. Photo data is not stored in localStorage; consent no longer resets per photo.

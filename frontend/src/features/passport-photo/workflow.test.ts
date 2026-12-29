@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   a4PreviewRows,
   areImageDimensionsSupported,
+  DEFAULT_PHOTO_QUANTITY,
   getSheetCapacity,
   hasValidLayoutSettings,
   initialCrop,
@@ -58,6 +59,11 @@ describe('passport photo workflow geometry and validation', () => {
       configuredColumns: 5,
       total: 25,
     });
+  });
+
+  it('uses six initial photos, with the sixth starting the next left-aligned row', () => {
+    assert.equal(DEFAULT_PHOTO_QUANTITY, 6);
+    assert.deepEqual(a4PreviewRows(DEFAULT_PHOTO_QUANTITY, 5), [[0, 1, 2, 3, 4], [5]]);
   });
 
   it('left-aligns incomplete A4 preview rows in row-major order', () => {

@@ -24,6 +24,9 @@ class CropCalculatorTest {
         CropResult fullBody=calculator.calculate(1200,4000,one(face(450,400,300,420,.98)),preset,null);
         assertTrue(standard.successful()); assertTrue(fullBody.successful()); assertEquals(standard.crop(),fullBody.crop());
         assertTrue(standard.crop().height()>420);
+        assertTrue(standard.crop().y() <= 400 - Math.round(420 * 0.30), "Crop should reserve hair and headroom above the detected face");
+        assertTrue(standard.crop().y() + standard.crop().height() >= 400 + 420 + Math.round(420 * 0.60),
+                "Crop should include neck and upper-shoulder context below the face");
     }
     @Test void landscapeSourceCanYieldPortraitCrop() {
         CropResult result=calculator.calculate(3000,2000,one(face(1400,500,250,330,.97)),preset,null);

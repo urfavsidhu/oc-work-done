@@ -190,6 +190,7 @@ public final class AutoProcessJobService {
             releaseUpload();
             if (result != null) {
                 clearBytes(result.cropJpeg());
+                clearBytes(result.foregroundPng());
                 clearBytes(result.photoPng());
                 clearBytes(result.sheetPng());
                 clearBytes(result.pdf());
@@ -208,9 +209,9 @@ public final class AutoProcessJobService {
 
         synchronized void complete(AutoProcessOutcome outcome) {
             if (cancelled || state.equals("FAILED")) return;
-            long resultBytes = length(outcome.cropJpeg()) + length(outcome.photoPng()) + length(outcome.sheetPng()) + length(outcome.pdf());
+            long resultBytes = length(outcome.cropJpeg()) + length(outcome.foregroundPng()) + length(outcome.photoPng()) + length(outcome.sheetPng()) + length(outcome.pdf());
             if (resultBytes > MAX_RETAINED_RESULT_BYTES) {
-                clearBytes(outcome.cropJpeg()); clearBytes(outcome.photoPng());
+                clearBytes(outcome.cropJpeg()); clearBytes(outcome.foregroundPng()); clearBytes(outcome.photoPng());
                 clearBytes(outcome.sheetPng()); clearBytes(outcome.pdf());
                 steps.put(ProcessingStage.PREPARE_PREVIEW, new Step(ProcessingStepState.FAILED, "RESULT_TOO_LARGE"));
                 fail("RESULT_TOO_LARGE", "The generated photo, A4 sheet, and PDF exceed the bounded result limit.");

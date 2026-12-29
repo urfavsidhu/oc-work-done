@@ -14,7 +14,7 @@ public record AutoProcessRequest(
         String presetId,
         CropMode mode,
         @Valid ManualCropRequest manualCrop) {
-    public int effectiveQuantity() { return quantity == null ? 25 : quantity; }
+    public int effectiveQuantity() { return quantity == null ? 6 : quantity; }
     public String effectiveBackgroundColor() { return backgroundColor == null ? "#2563EB" : backgroundColor; }
     public String effectivePresetId() { return presetId == null ? "35x45mm" : presetId; }
     public CropMode effectiveMode() { return mode == null ? CropMode.AUTO : mode; }

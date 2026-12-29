@@ -1,8 +1,8 @@
-# Passport Photo Crop Engine
+# Passport Photo Processing
 
 ## Current implementation status
 
-Phase 3 implements an independently testable Java image input, preset, face-detection boundary, crop geometry, manual crop validation, and raster rendering foundation. No image upload API or advanced frontend controls exist. The tool must remain unavailable in the UI until its complete user workflow and local detector setup are integrated.
+The current Passport Photo module includes validated image loading and orientation normalization, Java YuNet detection, face-aware crop geometry, manual crop recovery, MODNet alpha matting, Java A4 rendering/PDF generation, and a React three-step workflow. The page receives a temporary transparent foreground from the backend and handles later color/layout changes in browser memory. This document records the implementation and evidence; it does not claim authority-specific passport compliance.
 
 ### Image input
 
@@ -16,7 +16,7 @@ Errors use `ImageValidationException` with safe, user-readable reasons. The load
 
 ### Crop geometry and manual crops
 
-`CropCalculator` is pure Java and independent of face detection. It derives a taller portrait crop from the face box, configurable face-height occupancy (default 62%), and headroom (default 8% of crop height); the crop is therefore larger than the detected face and reserves lower space for chin/shoulders. These are initial heuristics, not jurisdiction-specific passport rules. It maintains the preset aspect ratio and refuses to clip at image edges. Boundary and uncertain cases return a status and manual-adjustment warning.
+`CropCalculator` is pure Java and independent of face detection. It uses the selected face's source-pixel bounds, configurable face-height occupancy (currently 48%), and headroom (currently 18% of crop height). The wider frame reserves additional room above the detected face for hair and below it for chin, neck, and upper-shoulder context. The face box is not used as the final crop. This remains a heuristic, not jurisdiction-specific passport rules. It maintains the preset ratio, never stretches the source, and refuses to clip at image edges. Boundary and uncertain cases require manual adjustment.
 
 Manual coordinates are integer source pixels in the EXIF-normalized image, origin at the top-left, with right/bottom exclusive. The `CropCalculator.validateManual` path checks bounds, minimum source and crop sizes, output resolution, and aspect ratio (0.5% relative tolerance). Rotation controls are not implemented; orientation normalization always precedes these coordinates.
 
@@ -83,16 +83,28 @@ The official Open Model Zoo conversion documentation describes a fixed 512 × 51
 
 ### Pipeline and composition
 
-The current pipeline is **crop first, then matte the exact crop**. This fits the passport-frame subject and bounds inference size; it also avoids matting irrelevant source areas. That selection is based on module boundaries and bounded input size, not a measured before/after-crop quality comparison. There is no background-color decontamination or edge-guided refinement yet. The model's floating-point alpha is clamped to `[0,1]`, resampled through an 8-bit grayscale matte, and linearly composited over a solid color. There is no hard binary threshold. Output is PNG, exact input crop dimensions, and the default background is blue `#2563EB`. Users can select another solid color, compare both previews, and choose whether the result or original crop feeds the A4 layout.
+The current pipeline is **crop first, then matte the exact crop**. This bounds inference input to the 413 by 531 output and avoids matting irrelevant source regions. The model's float alpha is clamped to `[0,1]`, resampled through an 8-bit grayscale matte, and preserved as a transparent PNG with the original crop RGB. There is no hard binary threshold. The backend also returns an initially composited image and A4/PDF for the one-click result. The browser keeps the transparent PNG in page memory and uses Canvas to apply a new solid color and rebuild the sheet and PDF. Color, quantity, and spacing changes do not re-run YuNet, MODNet, or an API request. The default color is blue `#2563EB`; preset and custom colors are available. Changing the crop or uploading another image starts a new processing run. No image or alpha artifact is stored in localStorage or permanent server storage.
 
 ### Actual verification and limits
 
 - Pinned model checksum matched after downloading to a local ignored model directory.
 - ONNX Runtime opened the graph and the adapter validated observed input/output names, rank, channels, float32 type, and dynamic spatial dimensions.
-- The real-model test processed a generated geometric silhouette twice: 413 × 531 output dimensions were preserved; observed first inference was 746 ms and warm repeat was 271 ms on the available Windows development machine using Java 21 and ONNX Runtime 1.23.2 CPU. This is one synthetic input, not a representative portrait benchmark.
-- The test's sampled JVM heap use was 44 MiB after inference. This does not include native ONNX Runtime allocations and is not a peak-memory measurement. CPU model, total process peak memory, and U²-Net latency were not measured.
+- A prior real-model test recorded 746 ms initial and 271 ms warm synthetic inference. Current V3 measurements are recorded below; all timings are machine-specific synthetic inputs, not representative portrait benchmarks.
+- Sampled JVM heap readings do not include native ONNX Runtime allocations and are not peak-memory measurements. CPU model, total process peak memory, and U²-Net latency were not measured.
 - No approved non-sensitive real portrait set was available. Complex backgrounds, hair, shoulders, similar colors, uneven lighting, and visual quality therefore remain unverified. The interface warns users to inspect and accept/reject results; no professional-quality guarantee is made.
 - Offline behavior is established by local ONNX Runtime inference and the absence of network calls in processing code. A clean offline reinstall still requires Maven dependencies and the separately installed local model file to already be present.
+
+### V3 source-level findings and verification boundaries
+
+The original source-level crop values were 62% face occupancy and 8% headroom; those values could produce a tight frame from a YuNet face box that may omit hair context. They are now 48% occupancy and 18% headroom, with geometry tests asserting additional space above and below the face. A face close to an edge still returns a manual-adjustment state rather than clipping. The change is geometrically tested but has not had portrait visual review.
+
+The earlier auto-process response exposed flattened/composited images, so the browser could not change color without another backend background-removal request. Final quantity/layout edits also called the backend `/layout` route. The response now includes one transparent PNG from the same MODNet inference. Color, quantity, and spacing edits use it in browser Canvas, and local PNG/PDF artifacts are rebuilt from that output. Completed `REMOVE_BACKGROUND` state is emitted only after inference and foreground creation complete.
+
+The initial copy count changed from 25 to 6. Maximum A4 capacity remains 25. Backend and browser row coordinates both start at the fixed 5 mm left margin, including the final incomplete row. Frontend output tests check all quantities 1–25 and default-six grouping. A Playwright run in Microsoft Edge used mocked HTTP routes and a generated transparent PNG to verify white/blue alpha composition, quantity change, narrow viewport overflow, one processing job, and no second processing API calls.
+
+Current local model test on 2026-12-28 measured one synthetic MODNet inference at 843 ms and two alpha color composites at 76 ms total. Sampled JVM-used heap was 19 MiB. This is a post-inference heap sample, not process peak memory; ONNX native memory was not measured. The browser test used mock model outputs and does not verify the model in a browser or the deployed backend.
+
+No approved real portrait fixture, current deployed output, or Render runtime logs were available. Therefore the reported outdoor production background has not been reproduced and its production-specific cause cannot be assigned from this repository alone. Local synthetic model inference verifies execution and alpha output, not real hair/shoulder quality or the deployed Render image. The mocked browser test covers client-side composition and responsive layout only; it does not cover a live backend or real portrait.
 
 ### Detection contract and YuNet evaluation
 
@@ -116,12 +128,11 @@ It rejects overwriting the input, creates the output directory, validates crop b
 
 The Python prototype source was not available during repository inspection. No behavior, dependency, image, or output has been observed or preserved; the requirements above come from the written product specification.
 
-## Limitations and next integration work
+## Remaining limitations
 
-- No HTTP upload, response, cancellation, or frontend manual crop path exists.
-- YuNet is implemented, but positive detection, confidence and crop framing on approved portraits and Linux cloud CPU performance remain unverified.
-- Initial face framing values require visual review on approved non-sensitive images and may need preset- or jurisdiction-specific profiles.
+- Positive YuNet detection and crop framing on an approved real portrait and Linux cloud CPU performance remain unverified.
+- Updated face framing values require visual review on approved non-sensitive images and may need preset- or jurisdiction-specific profiles.
 - Input byte and decoded-pixel limits do not yet impose an explicit decode timeout.
 - Color profiles are not explicitly managed; normalization is RGB and JPEG output has no copied EXIF metadata.
-- Native OpenCV behavior needs smoke testing on supported Windows/macOS/Linux runtime targets.
-- This engine does not remove backgrounds, create A4 layouts, or print.
+- MODNet quality for real hair, shoulder edges, similar colors, outdoor backgrounds, and uneven lighting remains unverified.
+- Playwright verifies a mocked upload/result path, client recoloring, quantity change, and a mobile viewport. Live-backend browser integration and print-dialog lifecycle remain unverified.

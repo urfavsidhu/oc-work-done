@@ -78,6 +78,7 @@ export interface AutoProcessManifest {
 export interface AutoProcessResult {
   manifest: AutoProcessManifest;
   crop: Blob;
+  foreground: Blob;
   photo: Blob;
   sheet: Blob;
   pdf: Blob;
